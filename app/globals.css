@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --elifoot-bg: #004d00;
+  --elifoot-panel: #003366;
+  --elifoot-gold: #ffd700;
+  --elifoot-border-light: #5c9ead;
+  --elifoot-border-dark: #001a33;
+}
+
+body {
+  background-color: var(--elifoot-bg);
+  color: #ffffff;
+  font-family: 'Tahoma', 'Verdana', sans-serif;
+  font-size: 13px;
+}
+
+.elifoot-box {
+  background-color: var(--elifoot-panel);
+  border-top: 2px solid var(--elifoot-border-light);
+  border-left: 2px solid var(--elifoot-border-light);
+  border-right: 2px solid var(--elifoot-border-dark);
+  border-bottom: 2px solid var(--elifoot-border-dark);
+}
+
+.elifoot-btn {
+  background: linear-gradient(180deg, #2e8b57 0%, #006400 100%);
+  border-top: 2px solid #90ee90;
+  border-left: 2px solid #90ee90;
+  border-right: 2px solid #003300;
+  border-bottom: 2px solid #003300;
+  color: #ffd700;
+  font-weight: bold;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.elifoot-btn:active {
+  border-top: 2px solid #003300;
+  border-left: 2px solid #003300;
+  border-right: 2px solid #90ee90;
+  border-bottom: 2px solid #90ee90;
+}
