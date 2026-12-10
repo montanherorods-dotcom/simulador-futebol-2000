@@ -20,18 +20,26 @@ export default function Home() {
     carregarCompeticao();
   }, [subBrasil, dataAtual]);
 
-  async function carregarCompeticao() {
+    async function carregarCompeticao() {
     setTabelaPrevia(null);
-    const { data: comp } = await supabase.from("competicoes").select("id").eq("nome", subBrasil).single();
+    const { data: comps, error: errC } = await supabase
+      .from("competicoes")
+      .select("id")
+      .eq("nome", subBrasil)
+      .limit(1);
+
+    if (errC) return alert("Erro Supabase: " + errC.message);
+    const comp = comps?.[0];
     if (!comp) return;
 
-    const { data: ed } = await supabase
+    const { data: eds } = await supabase
       .from("edicoes_competicao")
       .select("id")
       .eq("competicao_id", comp.id)
       .eq("ano", 2000)
-      .single();
+      .limit(1);
 
+    const ed = eds?.[0];
     if (!ed) {
       setEdicaoId(null);
       setTabela([]);
