@@ -1,6 +1,5 @@
 import { supabase } from "./supabase";
 
-// Simulação matemática com curva exponencial de força + fator mando
 export function simularGols(forcaAtaque: number, forcaDefesa: number, mando: "CASA" | "FORA" | "NEUTRO"): number {
   const bonusMando = mando === "CASA" ? 1.18 : mando === "FORA" ? 0.86 : 1.0;
   const razao = Math.pow(forcaAtaque / Math.max(forcaDefesa, 30), 2.1);
@@ -16,7 +15,6 @@ export function simularGols(forcaAtaque: number, forcaDefesa: number, mando: "CA
   return k - 1;
 }
 
-// Busca próxima carta do Excel com janela de antecipação de até 2 jogos para coincidir o mando
 export async function buscarCartaExcel(clubeId: number, ano: number, mandoDesejado: "CASA" | "FORA" | "NEUTRO") {
   const { data: fila } = await supabase
     .from("fila_excel_70")
@@ -36,7 +34,6 @@ export async function buscarCartaExcel(clubeId: number, ano: number, mandoDeseja
   return fila[0];
 }
 
-// Resolve autores dos gols: Azul (se houver paralelo no semestre) ou Vermelho (nome original 70s)
 export async function resolverArtilheiros(autoresRaw: string, clubeId: number, ano: number, semestre: number) {
   if (!autoresRaw || !autoresRaw.trim()) return [];
   const nomes = autoresRaw.split(",").map((n) => n.trim()).filter(Boolean);
@@ -59,23 +56,35 @@ export async function resolverArtilheiros(autoresRaw: string, clubeId: number, a
   });
 }
 
-// Gera tabela turno único (todos contra todos) para abrir a Temporada 2000
 export async function gerarCalendarioInicial2000() {
-  const { data: comps } = await supabase.from("competicoes").select("id, nome").in("divisao", [1, 2, 3]).eq("bloco", "BR_NACIONAL");
-  if (!comps) return;
+  const { data: comps } = await supabase
+    .from("competicoes")
+    .select("id, nome")
+    .in("divisao", [1, 2])
+    .eq("bloco", "BR_NACIONAL");
+
+  if (!comps || comps.length === 0) {
+    alert("Nenhuma competição encontrada no banco.");
+    return;
+  }
 
   for (const comp of comps) {
-    const { data: edicao } = await supabase
+    // Limpa edição antiga de 2000 se existir e cria uma nova limpa
+    await supabase.from("edicoes_competicao").delete().eq("competicao_id", comp.id).eq("ano", 2000);
+
+    const { data: edicao, error: errEd } = await supabase
       .from("edicoes_competicao")
-      .upsert({ competicao_id: comp.id, ano: 2000, status: "EM_ANDAMENTO" }, { onConflict: "competicao_id,ano" })
+      .insert({ competicao_id: comp.id, ano: 2000, status: "EM_ANDAMENTO" })
       .select()
       .single();
 
-    if (!edicao) continue;
+    if (errEd || !edicao) {
+      alert("Erro ao criar edição: " + errEd?.message);
+      continue;
+    }
 
-    let minR = 1, maxR = 20;
-    if (comp.nome.includes("Série B")) { minR = 21; maxR = 40; }
-    if (comp.nome.includes("Série C")) continue; // Série C usa grupos
+    const minR = comp.nome.includes("Série B") ? 21 : 1;
+    const maxR = comp.nome.includes("Série B") ? 40 : 20;
 
     const { data: clubes } = await supabase
       .from("clubes")
@@ -86,22 +95,18 @@ export async function gerarCalendarioInicial2000() {
 
     if (!clubes || clubes.length < 2) continue;
 
-    // Insere na classificação
-    await supabase.from("classificacoes").delete().eq("edicao_id", edicao.id);
     await supabase.from("classificacoes").insert(
       clubes.map((c, i) => ({ edicao_id: edicao.id, clube_id: c.id, posicao_anterior: i + 1 }))
     );
 
-    // Gera 19 rodadas (Datas 28 a 46 = 2º Semestre)
-    await supabase.from("partidas").delete().eq("edicao_id", edicao.id);
     const ids = clubes.map((c) => c.id);
     const n = ids.length;
     const partidasInsert: any[] = [];
 
     for (let r = 0; r < n - 1; r++) {
       for (let i = 0; i < n / 2; i++) {
-        const casa = i === 0 ? ids[0] : ids[(r + i) % (n - 1) + 1];
-        const fora = ids[(r + n - 1 - i) % (n - 1) + 1];
+        const casa = i === 0 ? ids[0] : ids[((r + i) % (n - 1)) + 1];
+        const fora = ids[((r + n - 1 - i) % (n - 1)) + 1];
         partidasInsert.push({
           edicao_id: edicao.id,
           data_calendario: 28 + r,
