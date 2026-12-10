@@ -28,6 +28,7 @@ export default function RootLayout({
             <a href="/atletas" className="elifoot-btn">Banco de Atletas</a>
             <a href="/excel" className="elifoot-btn">Importar Excel (70s)</a>
             <a href="/tecnicos" className="elifoot-btn">Técnicos</a>
+            <a href="/virada" className="elifoot-btn">Virada de Ano</a>
           </nav>
         </header>
         <main className="flex-1 p-3 max-w-7xl w-full mx-auto">
