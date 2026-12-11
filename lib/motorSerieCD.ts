@@ -164,13 +164,14 @@ export async function avancarFasesSerieCD(): Promise<string[]> {
       if (fase1Ok && !jaTem2Fase) {
         const tops: number[][] = [];
         const bots: number[][] = [];
-        g1.forEach((g) => {
+              g1.forEach((g) => {
           const ord = ordenarTabela(clsC.filter((c) => c.grupo === g));
           tops.push(ord.slice(0, 4).map((r) => r.clube_id));
           bots.push(ord.slice(4, 8).map((r) => r.clube_id));
         });
         const datas2 =;
         const novasCls: any[] = [];
+
         const novasJgs: any[] = [];
         for (let i = 0; i < 4; i++) {
           const grpAc = [tops[0][i], tops[1][(i + 1) % 4], tops[2][(i + 2) % 4], tops[3][(i + 3) % 4]];
