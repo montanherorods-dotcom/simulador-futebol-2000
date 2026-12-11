@@ -4,9 +4,15 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { gerarCalendarioInicial2000, simularGols } from "../lib/motorRodada";
 
+const PAISES_DETALHADOS = [
+  "Argentina", "Japão", "Espanha", "Itália", "Inglaterra",
+  "Alemanha", "França", "Holanda", "Portugal", "Rússia"
+];
+
 export default function Home() {
   const [dataAtual, setDataAtual] = useState<number>(1);
-  const [blocoAtivo, setBlocoAtivo] = useState<"BRASIL" | "CONTINENTE">("BRASIL");
+  const [blocoAtivo, setBlocoAtivo] = useState<"BRASIL" | "CONTINENTE" | "ESTRANGEIRO">("BRASIL");
+  const [paisSelecionado, setPaisSelecionado] = useState<string>("Argentina");
   const [compSelecionada, setCompSelecionada] = useState<string>("Campeonato São Paulo");
   const [estaduaisLista, setEstaduaisLista] = useState<string[]>([]);
   const [edicaoId, setEdicaoId] = useState<number | null>(null);
@@ -18,7 +24,7 @@ export default function Home() {
 
   useEffect(() => {
     supabase.from("competicoes").select("nome").eq("bloco", "BR_ESTADUAL").order("nome").then(({ data }) => {
-      if (data) setEstaduaisLista(data.map((d) => d.nome));
+      if (data) setEstaduaisLista(Array.from(new Set(data.map((d) => d.nome))));
     });
   }, []);
 
@@ -70,7 +76,7 @@ export default function Home() {
     await gerarCalendarioInicial2000();
     await carregarCompeticao();
     setProcessando(false);
-    alert("✅ Temporada 2000 Oficial gerada (27 Estaduais, Libertadores, Mercosul e Brasileirão)!");
+    alert("✅ Calendário 2000 Completo (Brasil, Continentes e Ligas Estrangeiras) gerado!");
   }
 
   async function abrirTrocaCarta(clubeId: number) {
@@ -93,7 +99,6 @@ export default function Home() {
     }
     setPartidas(novaLista);
   }
-
   async function calcularPreviaRodada() {
     setProcessando(true);
     const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
@@ -124,38 +129,26 @@ export default function Home() {
         const fM = filaPorClube[p.mandante_id] || [];
         const idxM = fM.slice(0, 3).findIndex((c) => c.mando === "CASA");
         const cartaM = idxM >= 0 ? fM.splice(idxM, 1)[0] : fM.shift();
-        if (cartaM) {
-          p.gols_m_edit = cartaM.gols_feitos;
-          p.excel_mandante_id = cartaM.id;
-          p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id);
-        } else {
-          p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, "CASA");
-        }
+        if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
+        else { p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, "CASA"); }
       }
       if (p.gols_v_edit === "") {
         const fV = filaPorClube[p.visitante_id] || [];
         const idxV = fV.slice(0, 3).findIndex((c) => c.mando === "FORA");
         const cartaV = idxV >= 0 ? fV.splice(idxV, 1)[0] : fV.shift();
-        if (cartaV) {
-          p.gols_v_edit = cartaV.gols_feitos;
-          p.excel_visitante_id = cartaV.id;
-          p.arts_v = resolver(cartaV.autores_gols_raw, p.visitante_id);
-        } else {
-          p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, "FORA");
-        }
+        if (cartaV) { p.gols_v_edit = cartaV.gols_feitos; p.excel_visitante_id = cartaV.id; p.arts_v = resolver(cartaV.autores_gols_raw, p.visitante_id); }
+        else { p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, "FORA"); }
       }
     }
     setPartidas(novaLista);
+
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
     for (const p of novaLista) {
-      const gm = Number(p.gols_m_edit);
-      const gv = Number(p.gols_v_edit);
+      const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
       const rowM = copiaTabela.find((r) => r.clube_id === p.mandante_id);
       const rowV = copiaTabela.find((r) => r.clube_id === p.visitante_id);
       if (rowM && rowV) {
-        rowM.jogos += 1; rowV.jogos += 1;
-        rowM.gols_pro += gm; rowM.gols_contra += gv;
-        rowV.gols_pro += gv; rowV.gols_contra += gm;
+        rowM.jogos += 1; rowV.jogos += 1; rowM.gols_pro += gm; rowM.gols_contra += gv; rowV.gols_pro += gv; rowV.gols_contra += gm;
         if (gm > gv) { rowM.pontos += 3; rowM.vitorias += 1; rowV.derrotas += 1; }
         else if (gv > gm) { rowV.pontos += 3; rowV.vitorias += 1; rowM.derrotas += 1; }
         else { rowM.pontos += 1; rowV.pontos += 1; rowM.empates += 1; rowV.empates += 1; }
@@ -165,7 +158,7 @@ export default function Home() {
     setProcessando(false);
   }
 
-    async function confirmarRodada() {
+  async function confirmarRodada() {
     if (!tabelaPrevia) return alert("Clique em 'Calcular Prévia' antes de confirmar!");
     const novaTabela = [...tabelaPrevia];
     const proximaData = dataAtual < 54 ? dataAtual + 1 : dataAtual;
@@ -197,6 +190,18 @@ export default function Home() {
       if (pos >= 19) return "bg-[#cc0000] text-white font-bold";
       return "bg-[#002244]";
     }
+    if (compSelecionada === "Campeonato Brasileiro - Série C") {
+      return pos <= 4 ? "bg-[#0055cc] text-white font-bold" : "bg-[#d97706] text-white font-bold";
+    }
+    if (compSelecionada.startsWith("Liga Nacional - ")) {
+      if (pos === 1) return "bg-[#0055cc] text-white font-bold";
+      if (pos === 2) return "bg-[#0d9488] text-white font-bold";
+      if (pos >= 15) return "bg-[#cc0000] text-white font-bold";
+      return "bg-[#002244]";
+    }
+    if (compSelecionada.startsWith("2ª Divisão - ")) {
+      return pos <= 2 ? "bg-[#0055cc] text-white font-bold" : "bg-[#002244]";
+    }
     if (compSelecionada === "Campeonato São Paulo") {
       if (pos === 1) return "bg-[#0055cc] text-white font-bold";
       if (pos >= 15) return "bg-[#cc0000] text-white font-bold";
@@ -214,104 +219,21 @@ export default function Home() {
     }
     if (compSelecionada.startsWith("Campeonato ")) {
       const rebaixaDois = ["Acre", "Tocantins", "Amapá"].some((uf) => compSelecionada.includes(uf));
-      if (pos <= 4) return "bg-[#0055cc] text-white font-bold";
+      if (pos <= 2) return "bg-[#0055cc] text-white font-bold";
       if (rebaixaDois ? pos >= 7 : pos === 8) return "bg-[#cc0000] text-white font-bold";
       return "bg-[#002244]";
     }
-    if (compSelecionada === "Copa Mercosul") {
-      return pos === 1 ? "bg-[#0055cc] text-white font-bold" : "bg-[#002244]";
+    if (compSelecionada === "Copa Libertadores") {
+      if (pos <= 2) return "bg-[#0055cc] text-white font-bold";
+      if (pos === 3) return "bg-[#0d9488] text-white font-bold";
+      return "bg-[#002244]";
     }
+    if (compSelecionada === "Copa Mercosul") return pos === 1 ? "bg-[#0055cc] text-white font-bold" : "bg-[#002244]";
     return pos <= 2 ? "bg-[#0055cc] text-white font-bold" : "bg-[#002244]";
   }
 
   const listaExibida = tabelaPrevia || tabela;
   const gruposUnicos = Array.from(new Set(listaExibida.map((r) => r.grupo)));
-  return (
-    <div className="space-y-3 text-xs">
-      <div className="elifoot-box p-2 flex flex-wrap justify-between items-center gap-2">
-        <div className="flex flex-wrap gap-2 items-center">
-          <button onClick={() => { setBlocoAtivo("BRASIL"); setCompSelecionada("Campeonato São Paulo"); }} className={`elifoot-btn ${blocoAtivo === "BRASIL" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🇧🇷 Brasil</button>
-          <button onClick={() => { setBlocoAtivo("CONTINENTE"); setCompSelecionada("Copa Libertadores"); }} className={`elifoot-btn ${blocoAtivo === "CONTINENTE" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🌎 Continentes</button>
-          <button onClick={inicializar2000} disabled={processando} className="elifoot-btn">
-            {processando ? "Gerando..." : "⚡ Recriar Calendário 2000"}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button onClick={() => setDataAtual(Math.max(1, dataAtual - 1))} className="elifoot-btn">◀ Data Ant.</button>
-          <span className="bg-[#001a33] border border-[#ffd700] px-3 py-1 font-bold text-[#ffd700]">
-            DATA {dataAtual} / 54 ({dataAtual <= 27 ? "1º Sem" : "2º Sem"})
-          </span>
-          <button onClick={() => setDataAtual(Math.min(54, dataAtual + 1))} className="elifoot-btn">Próx. Data ▶</button>
-        </div>
-      </div>
-
-      <div className="elifoot-box p-2 flex flex-wrap gap-2 items-center">
-        {blocoAtivo === "BRASIL" ? (
-          <>
-            <select value={compSelecionada.startsWith("Campeonato Brasileiro") ? "" : compSelecionada} onChange={(e) => e.target.value && setCompSelecionada(e.target.value)} className="bg-white text-black font-bold px-2 py-1">
-              <option value="">-- Selecione um Estadual (27) --</option>
-              {estaduaisLista.map((est) => <option key={est} value={est}>{est}</option>)}
-            </select>
-            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série A")} className="elifoot-btn">Série A</button>
-            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série B")} className="elifoot-btn">Série B</button>
-            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série C")} className="elifoot-btn">Série C</button>
-          </>
-        ) : (
-          <>
-            <button onClick={() => setCompSelecionada("Copa Libertadores")} className="elifoot-btn">🏆 Libertadores</button>
-            <button onClick={() => setCompSelecionada("Copa Mercosul")} className="elifoot-btn">🏆 Mercosul</button>
-            <button onClick={() => setCompSelecionada("Liga dos Campeões da Europa")} className="elifoot-btn">🏆 Liga dos Campeões</button>
-          </>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-5 elifoot-box p-3 space-y-2">
-          <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
-            <h2 className="text-[#ffd700] font-bold">JOGOS — DATA {dataAtual}</h2>
-            <div className="flex gap-1">
-              <button onClick={calcularPreviaRodada} disabled={processando || partidas.length === 0} className="elifoot-btn">Calcular Prévia</button>
-              <button onClick={confirmarRodada} disabled={!tabelaPrevia} className="elifoot-btn">Confirmar</button>
-            </div>
-          </div>
-
-          {partidas.length === 0 ? (
-            <p className="text-gray-300 py-4">Nenhum jogo desta competição nesta data.</p>
-          ) : (
-            <div className="space-y-2">
-              {partidas.map((p, idx) => (
-                <div key={p.id} className="bg-[#001a33] p-2 border border-[#004488] space-y-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <a href={`/clubes/${p.mandante_id}`} className="font-bold text-right flex-1 hover:text-[#ffd700] underline">{p.mandante?.nome}</a>
-                    <input type="number" value={p.gols_m_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_m_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
-                    <span className="text-[#ffd700] font-bold">x</span>
-                    <input type="number" value={p.gols_v_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_v_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
-                    <a href={`/clubes/${p.visitante_id}`} className="font-bold text-left flex-1 hover:text-[#ffd700] underline">{p.visitante?.nome}</a>
-                  </div>
-                  <div className="flex justify-between items-center pt-1 border-t border-[#003366] text-[10px]">
-                    <div className="flex gap-1">
-                      <button onClick={() => abrirTrocaCarta(p.mandante_id)} className="bg-[#004d00] px-1.5 py-0.5 text-[#90ee90]">🃏 Carta {p.mandante?.nome.slice(0, 3)}</button>
-                      <button onClick={() => abrirTrocaCarta(p.visitante_id)} className="bg-[#004d00] px-1.5 py-0.5 text-[#90ee90]">🃏 Carta {p.visitante?.nome.slice(0, 3)}</button>
-                    </div>
-                    <a href={`/sumula/${p.id}`} className="bg-[#ffd700] text-black font-bold px-2 py-0.5">📋 Súmula</a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-7 elifoot-box p-3 space-y-3">
-          <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
-            <h2 className="text-[#ffd700] font-bold uppercase">{compSelecionada} {tabelaPrevia ? "(PRÉVIA)" : ""}</h2>
-            <div className="flex gap-2 text-[10px]">
-              <span className="bg-[#0055cc] px-1.5">Classifica</span>
-              <span className="bg-[#d97706] px-1.5">Playoff (18º)</span>
-              <span className="bg-[#cc0000] px-1.5">Rebaixa</span>
-            </div>
-          </div>
-
           {gruposUnicos.map((nomeGrupo) => {
             const rowsGrupo = listaExibida.filter((r) => r.grupo === nomeGrupo);
             return (
@@ -320,10 +242,17 @@ export default function Home() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-[#001a33] text-[#ffd700]">
-                      <th className="p-1">Pos</th><th className="p-1">Var</th><th className="p-1">Clube</th>
-                      <th className="p-1 text-center">PG</th><th className="p-1 text-center">J</th><th className="p-1 text-center">V</th>
-                      <th className="p-1 text-center">E</th><th className="p-1 text-center">D</th><th className="p-1 text-center">GP</th>
-                      <th className="p-1 text-center">GC</th><th className="p-1 text-center">SG</th>
+                      <th className="p-1">Pos</th>
+                      <th className="p-1">Var</th>
+                      <th className="p-1">Clube</th>
+                      <th className="p-1 text-center">PG</th>
+                      <th className="p-1 text-center">J</th>
+                      <th className="p-1 text-center">V</th>
+                      <th className="p-1 text-center">E</th>
+                      <th className="p-1 text-center">D</th>
+                      <th className="p-1 text-center">GP</th>
+                      <th className="p-1 text-center">GC</th>
+                      <th className="p-1 text-center">SG</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -338,7 +267,9 @@ export default function Home() {
                             {diff < 0 && <span className="text-[#ff4444]">▼{diff}</span>}
                             {diff === 0 && <span className="text-gray-400">=</span>}
                           </td>
-                          <td className="p-1 font-bold"><a href={`/clubes/${r.clube_id}`} className="hover:text-[#ffd700] underline">{r.clubes?.nome}</a></td>
+                          <td className="p-1 font-bold">
+                            <a href={`/clubes/${r.clube_id}`} className="hover:text-[#ffd700] underline">{r.clubes?.nome}</a>
+                          </td>
                           <td className="p-1 text-center font-bold text-[#ffd700]">{r.pontos}</td>
                           <td className="p-1 text-center">{r.jogos}</td>
                           <td className="p-1 text-center">{r.vitorias}</td>
