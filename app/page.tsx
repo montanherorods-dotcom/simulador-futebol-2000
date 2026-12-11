@@ -304,6 +304,9 @@ export default function Home() {
             <button onClick={() => setCompSelecionada("Liga dos Campeões da Europa")} className="elifoot-btn">🏆 Liga dos Campeões</button>
             <button onClick={() => setCompSelecionada("Copa da UEFA")} className="elifoot-btn">🏆 Copa da UEFA</button>
             <button onClick={() => setCompSelecionada("Copa Intertoto")} className="elifoot-btn">🏆 Copa Intertoto</button>
+            <button onClick={() => setCompSelecionada("Mundial de Clubes")} className="elifoot-btn">🌍 Mundial</button>
+          </>
+        )}
           </>
         )}
         {blocoAtivo === "ESTRANGEIRO" && (
