@@ -234,7 +234,11 @@ export default function Home() {
 
   const listaExibida = tabelaPrevia || tabela;
   const gruposUnicos = Array.from(new Set(listaExibida.map((r) => r.grupo)));
-          {gruposUnicos.map((nomeGrupo) => {
+                  <div className="lg:col-span-7 elifoot-box p-3 space-y-3">
+          <h2 className="text-[#ffd700] font-bold uppercase border-b border-[#5c9ead] pb-1">
+            {compSelecionada} {tabelaPrevia ? "(PRÉVIA)" : ""}
+          </h2>
+{gruposUnicos.map((nomeGrupo) => {
             const rowsGrupo = listaExibida.filter((r) => r.grupo === nomeGrupo);
             return (
               <div key={nomeGrupo} className="space-y-1">
