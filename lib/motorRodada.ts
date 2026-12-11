@@ -204,7 +204,10 @@ export async function gerarCalendarioInicial2000() {
 
   // 3. 10 PAÍSES DETALHADOS (ARGENTINA, JAPÃO + 8 EUROPA): 1ª DIV (16), 2ª DIV (16) E COPA (32)
   for (const pais of regioes.filter((r) => r.nivel_simulacao === "DETALHADO")) {
-    const clsPais = clubes.filter((c) => c.regiao_id === pais.id);
+    const brutosPais = clubes
+      .filter((c) => c.regiao_id === pais.id)
+      .sort((a, b) => (b.forca_atual ?? 0) - (a.forca_atual ?? 0) || a.id - b.id);
+    const clsPais = Array.from(new Map(brutosPais.map((c) => [c.nome.trim().toLowerCase(), c])).values());
     if (clsPais.length < 32) continue;
     const div1 = clsPais.slice(0, 16);
     const div2 = clsPais.slice(16, 32);
