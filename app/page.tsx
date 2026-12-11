@@ -234,11 +234,102 @@ export default function Home() {
 
   const listaExibida = tabelaPrevia || tabela;
   const gruposUnicos = Array.from(new Set(listaExibida.map((r) => r.grupo)));
-                  <div className="lg:col-span-7 elifoot-box p-3 space-y-3">
+  return (
+    <div className="space-y-3 text-xs">
+      <div className="elifoot-box p-2 flex flex-wrap justify-between items-center gap-2">
+        <div className="flex flex-wrap gap-2 items-center">
+          <button onClick={() => { setBlocoAtivo("BRASIL"); setCompSelecionada("Campeonato São Paulo"); }} className={`elifoot-btn ${blocoAtivo === "BRASIL" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🇧🇷 Brasil</button>
+          <button onClick={() => { setBlocoAtivo("CONTINENTE"); setCompSelecionada("Copa Libertadores"); }} className={`elifoot-btn ${blocoAtivo === "CONTINENTE" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🌎 Continentes</button>
+          <button onClick={() => { setBlocoAtivo("ESTRANGEIRO"); setCompSelecionada(`Liga Nacional - ${paisSelecionado}`); }} className={`elifoot-btn ${blocoAtivo === "ESTRANGEIRO" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🌐 Ligas Estrangeiras</button>
+          <button onClick={inicializar2000} disabled={processando} className="elifoot-btn">
+            {processando ? "Gerando..." : "⚡ Recriar Calendário 2000"}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button onClick={() => setDataAtual(Math.max(1, dataAtual - 1))} className="elifoot-btn">◀ Data Ant.</button>
+          <span className="bg-[#001a33] border border-[#ffd700] px-3 py-1 font-bold text-[#ffd700]">
+            DATA {dataAtual} / 54 ({dataAtual <= 27 ? "1º Sem" : "2º Sem"})
+          </span>
+          <button onClick={() => setDataAtual(Math.min(54, dataAtual + 1))} className="elifoot-btn">Próx. Data ▶</button>
+        </div>
+      </div>
+
+      <div className="elifoot-box p-2 flex flex-wrap gap-2 items-center">
+        {blocoAtivo === "BRASIL" && (
+          <>
+            <select value={compSelecionada.startsWith("Campeonato ") && !compSelecionada.includes("Brasileiro") ? compSelecionada : ""} onChange={(e) => e.target.value && setCompSelecionada(e.target.value)} className="bg-white text-black font-bold px-2 py-1">
+              <option value="">-- Estaduais (27) --</option>
+              {estaduaisLista.map((est) => <option key={est} value={est}>{est}</option>)}
+            </select>
+            <button onClick={() => setCompSelecionada("Copa do Brasil")} className="elifoot-btn">Copa do Brasil</button>
+            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série A")} className="elifoot-btn">Série A</button>
+            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série B")} className="elifoot-btn">Série B</button>
+            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série C")} className="elifoot-btn">Série C</button>
+          </>
+        )}
+        {blocoAtivo === "CONTINENTE" && (
+          <>
+            <button onClick={() => setCompSelecionada("Copa Libertadores")} className="elifoot-btn">🏆 Libertadores</button>
+            <button onClick={() => setCompSelecionada("Copa Mercosul")} className="elifoot-btn">🏆 Mercosul</button>
+            <button onClick={() => setCompSelecionada("Liga dos Campeões da Europa")} className="elifoot-btn">🏆 Liga dos Campeões</button>
+            <button onClick={() => setCompSelecionada("Copa da UEFA")} className="elifoot-btn">🏆 Copa da UEFA</button>
+            <button onClick={() => setCompSelecionada("Copa Intertoto")} className="elifoot-btn">🏆 Copa Intertoto</button>
+          </>
+        )}
+        {blocoAtivo === "ESTRANGEIRO" && (
+          <>
+            <select value={paisSelecionado} onChange={(e) => { setPaisSelecionado(e.target.value); setCompSelecionada(`Liga Nacional - ${e.target.value}`); }} className="bg-white text-black font-bold px-2 py-1">
+              {PAISES_DETALHADOS.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <button onClick={() => setCompSelecionada(`Liga Nacional - ${paisSelecionado}`)} className="elifoot-btn">1ª Divisão</button>
+            <button onClick={() => setCompSelecionada(`2ª Divisão - ${paisSelecionado}`)} className="elifoot-btn">2ª Divisão</button>
+            <button onClick={() => setCompSelecionada(`Copa Nacional - ${paisSelecionado}`)} className="elifoot-btn">Copa Nacional</button>
+          </>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div className="lg:col-span-5 elifoot-box p-3 space-y-2">
+          <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
+            <h2 className="text-[#ffd700] font-bold">JOGOS — DATA {dataAtual}</h2>
+            <div className="flex gap-1">
+              <button onClick={calcularPreviaRodada} disabled={processando || partidas.length === 0} className="elifoot-btn">Calcular Prévia</button>
+              <button onClick={confirmarRodada} disabled={!tabelaPrevia} className="elifoot-btn">Confirmar</button>
+            </div>
+          </div>
+
+          {partidas.length === 0 ? (
+            <p className="text-gray-300 py-4">Nenhum jogo desta competição nesta data.</p>
+          ) : (
+            <div className="space-y-2">
+              {partidas.map((p, idx) => (
+                <div key={p.id} className="bg-[#001a33] p-2 border border-[#004488] space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <a href={`/clubes/${p.mandante_id}`} className="font-bold text-right flex-1 hover:text-[#ffd700] underline">{p.mandante?.nome}</a>
+                    <input type="number" value={p.gols_m_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_m_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
+                    <span className="text-[#ffd700] font-bold">x</span>
+                    <input type="number" value={p.gols_v_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_v_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
+                    <a href={`/clubes/${p.visitante_id}`} className="font-bold text-left flex-1 hover:text-[#ffd700] underline">{p.visitante?.nome}</a>
+                  </div>
+                  <div className="flex justify-between items-center pt-1 border-t border-[#003366] text-[10px]">
+                    <div className="flex gap-1">
+                      <button onClick={() => abrirTrocaCarta(p.mandante_id)} className="bg-[#004d00] px-1.5 py-0.5 text-[#90ee90]">🃏 Carta {p.mandante?.nome.slice(0, 3)}</button>
+                      <button onClick={() => abrirTrocaCarta(p.visitante_id)} className="bg-[#004d00] px-1.5 py-0.5 text-[#90ee90]">🃏 Carta {p.visitante?.nome.slice(0, 3)}</button>
+                    </div>
+                    <a href={`/sumula/${p.id}`} className="bg-[#ffd700] text-black font-bold px-2 py-0.5">📋 Súmula</a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="lg:col-span-7 elifoot-box p-3 space-y-3">
           <h2 className="text-[#ffd700] font-bold uppercase border-b border-[#5c9ead] pb-1">
             {compSelecionada} {tabelaPrevia ? "(PRÉVIA)" : ""}
           </h2>
-{gruposUnicos.map((nomeGrupo) => {
+
+          {gruposUnicos.map((nomeGrupo) => {
             const rowsGrupo = listaExibida.filter((r) => r.grupo === nomeGrupo);
             return (
               <div key={nomeGrupo} className="space-y-1">
@@ -287,6 +378,7 @@ export default function Home() {
                     })}
                   </tbody>
                 </table>
+              </div>
             );
           })}
         </div>
