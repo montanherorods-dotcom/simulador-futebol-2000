@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { gerarCalendarioInicial2000, simularGols } from "../lib/motorRodada";
+import { avancarFasesEstaduais } from "../lib/motorFases";
+
 
 const PAISES_DETALHADOS = [
   "Argentina", "Japão", "Espanha", "Itália", "Inglaterra",
