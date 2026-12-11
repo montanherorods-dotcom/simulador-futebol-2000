@@ -5,8 +5,10 @@ import { supabase } from "../lib/supabase";
 import { gerarCalendarioInicial2000, simularGols } from "../lib/motorRodada";
 
 export default function Home() {
-  const [dataAtual, setDataAtual] = useState<number>(28);
-  const [subBrasil, setSubBrasil] = useState<string>("Campeonato Brasileiro - Série A");
+  const [dataAtual, setDataAtual] = useState<number>(1);
+  const [blocoAtivo, setBlocoAtivo] = useState<"BRASIL" | "CONTINENTE">("BRASIL");
+  const [compSelecionada, setCompSelecionada] = useState<string>("Campeonato São Paulo");
+  const [estaduaisLista, setEstaduaisLista] = useState<string[]>([]);
   const [edicaoId, setEdicaoId] = useState<number | null>(null);
   const [tabela, setTabela] = useState<any[]>([]);
   const [tabelaPrevia, setTabelaPrevia] = useState<any[] | null>(null);
@@ -15,22 +17,22 @@ export default function Home() {
   const [processando, setProcessando] = useState(false);
 
   useEffect(() => {
+    supabase.from("competicoes").select("nome").eq("bloco", "BR_ESTADUAL").order("nome").then(({ data }) => {
+      if (data) setEstaduaisLista(data.map((d) => d.nome));
+    });
+  }, []);
+
+  useEffect(() => {
     carregarCompeticao();
-  }, [subBrasil, dataAtual]);
+  }, [compSelecionada, dataAtual]);
 
   async function carregarCompeticao() {
     setTabelaPrevia(null);
-    const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", subBrasil).limit(1);
+    const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", compSelecionada).limit(1);
     const comp = comps?.[0];
     if (!comp) return;
 
-    const { data: eds } = await supabase
-      .from("edicoes_competicao")
-      .select("id")
-      .eq("competicao_id", comp.id)
-      .eq("ano", 2000)
-      .limit(1);
-
+    const { data: eds } = await supabase.from("edicoes_competicao").select("id").eq("competicao_id", comp.id).eq("ano", 2000).limit(1);
     const ed = eds?.[0];
     if (!ed) {
       setEdicaoId(null);
@@ -40,7 +42,6 @@ export default function Home() {
     }
 
     setEdicaoId(ed.id);
-
     const [resClassif, resJogos] = await Promise.all([
       supabase.from("classificacoes").select("*, clubes(id, nome, sigla, forca_atual, ranking_nacional)").eq("edicao_id", ed.id),
       supabase.from("partidas").select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)").eq("edicao_id", ed.id).eq("data_calendario", dataAtual).order("id"),
@@ -54,6 +55,7 @@ export default function Home() {
 
   function ordenarTabela(lista: any[]) {
     return [...lista].sort((a, b) => {
+      if (a.grupo !== b.grupo) return a.grupo.localeCompare(b.grupo);
       if (b.pontos !== a.pontos) return b.pontos - a.pontos;
       if (b.vitorias !== a.vitorias) return b.vitorias - a.vitorias;
       const sgA = a.gols_pro - a.gols_contra;
@@ -68,6 +70,7 @@ export default function Home() {
     await gerarCalendarioInicial2000();
     await carregarCompeticao();
     setProcessando(false);
+    alert("✅ Temporada 2000 Oficial gerada (27 Estaduais, Libertadores, Mercosul e Brasileirão)!");
   }
 
   async function abrirTrocaCarta(clubeId: number) {
@@ -91,7 +94,6 @@ export default function Home() {
     setPartidas(novaLista);
   }
 
-  // Cálculo instantâneo em lote (1 única consulta ao banco para toda a rodada!)
   async function calcularPreviaRodada() {
     setProcessando(true);
     const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
@@ -163,7 +165,7 @@ export default function Home() {
     setProcessando(false);
   }
 
-    async function confirmarRodada() {
+  async function confirmarRodada() {
     if (!tabelaPrevia) return alert("Clique em 'Calcular Prévia' antes de confirmar!");
 
     const novaTabela = [...tabelaPrevia];
@@ -202,18 +204,24 @@ export default function Home() {
   }
 
   const listaExibida = tabelaPrevia || tabela;
+  const gruposUnicos = Array.from(new Set(listaExibida.map((r) => r.grupo)));
   return (
     <div className="space-y-3 text-xs">
       <div className="elifoot-box p-2 flex flex-wrap justify-between items-center gap-2">
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => setSubBrasil("Campeonato Brasileiro - Série A")} className="elifoot-btn">Série A</button>
-          <button onClick={() => setSubBrasil("Campeonato Brasileiro - Série B")} className="elifoot-btn">Série B</button>
+        <div className="flex flex-wrap gap-2 items-center">
+          <button onClick={() => { setBlocoAtivo("BRASIL"); setCompSelecionada("Campeonato São Paulo"); }} className={`elifoot-btn ${blocoAtivo === "BRASIL" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>
+            🇧🇷 Brasil
+          </button>
+          <button onClick={() => { setBlocoAtivo("CONTINENTE"); setCompSelecionada("Copa Libertadores"); }} className={`elifoot-btn ${blocoAtivo === "CONTINENTE" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>
+            🌎 Continentes
+          </button>
           {!edicaoId && (
-            <button onClick={inicializar2000} disabled={processando} className="elifoot-btn bg-yellow-600">
-              ⚡ Gerar Calendário 2000
+            <button onClick={inicializar2000} disabled={processando} className="elifoot-btn">
+              {processando ? "Gerando..." : "⚡ Gerar Calendário 2000"}
             </button>
           )}
         </div>
+
         <div className="flex items-center gap-2">
           <button onClick={() => setDataAtual(Math.max(1, dataAtual - 1))} className="elifoot-btn">◀ Data Ant.</button>
           <span className="bg-[#001a33] border border-[#ffd700] px-3 py-1 font-bold text-[#ffd700]">
@@ -223,36 +231,46 @@ export default function Home() {
         </div>
       </div>
 
+      <div className="elifoot-box p-2 flex flex-wrap gap-2 items-center">
+        {blocoAtivo === "BRASIL" ? (
+          <>
+            <select value={compSelecionada.startsWith("Campeonato Brasileiro") ? "" : compSelecionada} onChange={(e) => e.target.value && setCompSelecionada(e.target.value)} className="bg-white text-black font-bold px-2 py-1">
+              <option value="">-- Selecione um Estadual (27) --</option>
+              {estaduaisLista.map((est) => <option key={est} value={est}>{est}</option>)}
+            </select>
+            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série A")} className="elifoot-btn">Brasileiro Série A</button>
+            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série B")} className="elifoot-btn">Brasileiro Série B</button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => setCompSelecionada("Copa Libertadores")} className="elifoot-btn">🏆 Copa Libertadores</button>
+            <button onClick={() => setCompSelecionada("Copa Mercosul")} className="elifoot-btn">🏆 Copa Mercosul</button>
+          </>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <div className="lg:col-span-5 elifoot-box p-3 space-y-2">
           <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
-            <h2 className="text-[#ffd700] font-bold">JOGOS DA DATA {dataAtual}</h2>
+            <h2 className="text-[#ffd700] font-bold">JOGOS — DATA {dataAtual}</h2>
             <div className="flex gap-1">
-              <button onClick={calcularPreviaRodada} disabled={processando || partidas.length === 0} className="elifoot-btn">
-                {processando ? "..." : "Calcular Prévia"}
-              </button>
-              <button onClick={confirmarRodada} disabled={processando || !tabelaPrevia} className="elifoot-btn">
-                Confirmar
-              </button>
+              <button onClick={calcularPreviaRodada} disabled={processando || partidas.length === 0} className="elifoot-btn">Calcular Prévia</button>
+              <button onClick={confirmarRodada} disabled={!tabelaPrevia} className="elifoot-btn">Confirmar</button>
             </div>
           </div>
 
           {partidas.length === 0 ? (
-            <p className="text-gray-300 py-4">Nenhum jogo agendado nesta data.</p>
+            <p className="text-gray-300 py-4">Nenhum jogo desta competição nesta data.</p>
           ) : (
             <div className="space-y-2">
               {partidas.map((p, idx) => (
                 <div key={p.id} className="bg-[#001a33] p-2 border border-[#004488] space-y-1">
                   <div className="flex items-center justify-between gap-1">
-                    <a href={`/clubes/${p.mandante_id}`} className="font-bold text-right flex-1 hover:text-[#ffd700] underline">
-                      {p.mandante?.nome}
-                    </a>
+                    <a href={`/clubes/${p.mandante_id}`} className="font-bold text-right flex-1 hover:text-[#ffd700] underline">{p.mandante?.nome}</a>
                     <input type="number" value={p.gols_m_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_m_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
                     <span className="text-[#ffd700] font-bold">x</span>
                     <input type="number" value={p.gols_v_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_v_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
-                    <a href={`/clubes/${p.visitante_id}`} className="font-bold text-left flex-1 hover:text-[#ffd700] underline">
-                      {p.visitante?.nome}
-                    </a>
+                    <a href={`/clubes/${p.visitante_id}`} className="font-bold text-left flex-1 hover:text-[#ffd700] underline">{p.visitante?.nome}</a>
                   </div>
 
                   {((p.arts_m && p.arts_m.length > 0) || (p.arts_v && p.arts_v.length > 0)) && (
@@ -287,61 +305,66 @@ export default function Home() {
             </div>
           )}
         </div>
+        <div className="lg:col-span-7 elifoot-box p-3 space-y-3">
+          <h2 className="text-[#ffd700] font-bold uppercase border-b border-[#5c9ead] pb-1">
+            {compSelecionada} {tabelaPrevia ? "(PRÉVIA)" : ""}
+          </h2>
 
-        <div className="lg:col-span-7 elifoot-box p-3 space-y-2">
-          <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
-            <h2 className="text-[#ffd700] font-bold uppercase">{subBrasil} {tabelaPrevia ? "(PRÉVIA)" : ""}</h2>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#001a33] text-[#ffd700]">
-                  <th className="p-1">Pos</th>
-                  <th className="p-1">Var</th>
-                  <th className="p-1">Clube</th>
-                  <th className="p-1 text-center">PG</th>
-                  <th className="p-1 text-center">J</th>
-                  <th className="p-1 text-center">V</th>
-                  <th className="p-1 text-center">E</th>
-                  <th className="p-1 text-center">D</th>
-                  <th className="p-1 text-center">GP</th>
-                  <th className="p-1 text-center">GC</th>
-                  <th className="p-1 text-center">SG</th>
-                </tr>
-              </thead>
-              <tbody>
-                {listaExibida.map((r, idx) => {
-                  const pos = idx + 1;
-                  const diff = (r.pos_antes || r.posicao_anterior || pos) - pos;
-                  const posCor = pos <= 8 ? "bg-[#0055cc] text-white font-bold" : pos >= 19 ? "bg-[#cc0000] text-white font-bold" : "bg-[#002244]";
-                  return (
-                    <tr key={r.id} className="border-b border-[#004488] hover:bg-[#004488]">
-                      <td className={`p-1 text-center w-8 ${posCor}`}>{pos}º</td>
-                      <td className="p-1 text-center font-bold">
-                        {diff > 0 && <span className="text-[#90ee90]">▲+{diff}</span>}
-                        {diff < 0 && <span className="text-[#ff4444]">▼{diff}</span>}
-                        {diff === 0 && <span className="text-gray-400">=</span>}
-                      </td>
-                      <td className="p-1 font-bold">
-                        <a href={`/clubes/${r.clube_id}`} className="hover:text-[#ffd700] underline">
-                          {r.clubes?.nome}
-                        </a>
-                      </td>
-                      <td className="p-1 text-center font-bold text-[#ffd700]">{r.pontos}</td>
-                      <td className="p-1 text-center">{r.jogos}</td>
-                      <td className="p-1 text-center">{r.vitorias}</td>
-                      <td className="p-1 text-center">{r.empates}</td>
-                      <td className="p-1 text-center">{r.derrotas}</td>
-                      <td className="p-1 text-center">{r.gols_pro}</td>
-                      <td className="p-1 text-center">{r.gols_contra}</td>
-                      <td className="p-1 text-center">{r.gols_pro - r.gols_contra}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {gruposUnicos.map((nomeGrupo) => {
+            const rowsGrupo = listaExibida.filter((r) => r.grupo === nomeGrupo);
+            return (
+              <div key={nomeGrupo} className="space-y-1">
+                {nomeGrupo !== "UNICO" && <h3 className="text-[#90ee90] font-bold">{nomeGrupo}</h3>}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[#001a33] text-[#ffd700]">
+                        <th className="p-1">Pos</th>
+                        <th className="p-1">Var</th>
+                        <th className="p-1">Clube</th>
+                        <th className="p-1 text-center">PG</th>
+                        <th className="p-1 text-center">J</th>
+                        <th className="p-1 text-center">V</th>
+                        <th className="p-1 text-center">E</th>
+                        <th className="p-1 text-center">D</th>
+                        <th className="p-1 text-center">GP</th>
+                        <th className="p-1 text-center">GC</th>
+                        <th className="p-1 text-center">SG</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rowsGrupo.map((r, idx) => {
+                        const pos = idx + 1;
+                        const diff = (r.pos_antes || r.posicao_anterior || pos) - pos;
+                        const posCor = pos <= 2 && nomeGrupo !== "UNICO" ? "bg-[#0055cc] text-white font-bold" : pos <= 4 && nomeGrupo === "UNICO" ? "bg-[#0055cc] text-white font-bold" : pos >= rowsGrupo.length - 1 && nomeGrupo === "UNICO" ? "bg-[#cc0000] text-white font-bold" : "bg-[#002244]";
+                        return (
+                          <tr key={r.id} className="border-b border-[#004488] hover:bg-[#004488]">
+                            <td className={`p-1 text-center w-8 ${posCor}`}>{pos}º</td>
+                            <td className="p-1 text-center font-bold">
+                              {diff > 0 && <span className="text-[#90ee90]">▲+{diff}</span>}
+                              {diff < 0 && <span className="text-[#ff4444]">▼{diff}</span>}
+                              {diff === 0 && <span className="text-gray-400">=</span>}
+                            </td>
+                            <td className="p-1 font-bold">
+                              <a href={`/clubes/${r.clube_id}`} className="hover:text-[#ffd700] underline">{r.clubes?.nome}</a>
+                            </td>
+                            <td className="p-1 text-center font-bold text-[#ffd700]">{r.pontos}</td>
+                            <td className="p-1 text-center">{r.jogos}</td>
+                            <td className="p-1 text-center">{r.vitorias}</td>
+                            <td className="p-1 text-center">{r.empates}</td>
+                            <td className="p-1 text-center">{r.derrotas}</td>
+                            <td className="p-1 text-center">{r.gols_pro}</td>
+                            <td className="p-1 text-center">{r.gols_contra}</td>
+                            <td className="p-1 text-center">{r.gols_pro - r.gols_contra}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
