@@ -163,39 +163,42 @@ export default function Home() {
     setProcessando(false);
   }
 
-  async function confirmarRodada() {
+    async function confirmarRodada() {
     if (!tabelaPrevia) return alert("Clique em 'Calcular Prévia' antes de confirmar!");
-    setProcessando(true);
 
-    const updatesPartidas = partidas.map((p) => ({
+    const novaTabela = [...tabelaPrevia];
+    const proximaData = dataAtual < 54 ? dataAtual + 1 : dataAtual;
+    const partidasSalvas = [...partidas];
+
+    setTabela(novaTabela);
+    setTabelaPrevia(null);
+    if (dataAtual < 54) setDataAtual(proximaData);
+
+    const updatesPartidas = partidasSalvas.map((p) => ({
       id: p.id, edicao_id: p.edicao_id, data_calendario: p.data_calendario, semestre: p.semestre,
       rodada_fase: p.rodada_fase, mandante_id: p.mandante_id, visitante_id: p.visitante_id,
       gols_mandante: Number(p.gols_m_edit), gols_visitante: Number(p.gols_v_edit), status: "CONFIRMADA",
       excel_mandante_id: p.excel_mandante_id || null, excel_visitante_id: p.excel_visitante_id || null,
     }));
 
-    const updatesClassif = tabelaPrevia.map((r) => ({
+    const updatesClassif = novaTabela.map((r) => ({
       id: r.id, edicao_id: r.edicao_id, clube_id: r.clube_id, grupo: r.grupo,
       pontos: r.pontos, jogos: r.jogos, vitorias: r.vitorias, empates: r.empates,
       derrotas: r.derrotas, gols_pro: r.gols_pro, gols_contra: r.gols_contra, posicao_anterior: r.pos_antes,
     }));
 
-    const excelUsados = partidas.flatMap((p) => [p.excel_mandante_id, p.excel_visitante_id]).filter(Boolean);
-    const todosGols = partidas.flatMap((p) => [
+    const excelUsados = partidasSalvas.flatMap((p) => [p.excel_mandante_id, p.excel_visitante_id]).filter(Boolean);
+    const todosGols = partidasSalvas.flatMap((p) => [
       ...(p.arts_m || []).map((a: any) => ({ partida_id: p.id, clube_id: p.mandante_id, atleta_id: a.atleta_id, nome_original_70: a.tipo === "VERMELHO" ? a.nome_exibicao : null })),
       ...(p.arts_v || []).map((a: any) => ({ partida_id: p.id, clube_id: p.visitante_id, atleta_id: a.atleta_id, nome_original_70: a.tipo === "VERMELHO" ? a.nome_exibicao : null })),
     ]);
 
-    await Promise.all([
+    Promise.all([
       supabase.from("partidas").upsert(updatesPartidas),
       supabase.from("classificacoes").upsert(updatesClassif),
       excelUsados.length > 0 ? supabase.from("fila_excel_70").update({ consumido: true }).in("id", excelUsados) : Promise.resolve(),
       todosGols.length > 0 ? supabase.from("gols_partida").insert(todosGols) : Promise.resolve(),
     ]);
-
-    setProcessando(false);
-    if (dataAtual < 54) setDataAtual(dataAtual + 1);
-    else carregarCompeticao();
   }
 
   const listaExibida = tabelaPrevia || tabela;
