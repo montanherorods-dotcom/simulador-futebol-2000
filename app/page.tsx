@@ -194,6 +194,7 @@ export default function Home() {
         const cartaV = puxarCartaJanela(p.visitante_id, "FORA");
         if (cartaV) { p.gols_v_edit = cartaV.gols_feitos; p.excel_visitante_id = cartaV.id; p.arts_v = resolver(cartaV.autores_gols_raw, p.visitante_id); }
         else { p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "FORA"); }
+      }
     }
     setPartidas(novaLista);
 
