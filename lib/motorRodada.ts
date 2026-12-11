@@ -9,8 +9,9 @@ const DATAS_LIGA_EXT = [
   1, 3, 4, 6, 7, 8, 10, 12, 13, 15, 16, 18, 20, 22, 24,
   28, 30, 31, 33, 35, 36, 38, 40, 41, 43, 45, 46, 48, 50, 52
 ];
-const DATAS_COPA_EXT_1FASE =; // 1ª Fase Ida e Volta (32 clubes)
-const DATAS_PRELIM_EUROPA =;  // Preliminar 1 e 2 (Ida e Volta)
+const DATAS_COPA_EXT_1FASE = Array.of(2, 5);
+const DATAS_PRELIM_EUROPA = Array.of(9, 11);
+
 
 export function simularGols(forcaAtaque: number, forcaDefesa: number, mando: "CASA" | "FORA" | "NEUTRO"): number {
   const bonusMando = mando === "CASA" ? 1.18 : mando === "FORA" ? 0.86 : 1.0;
