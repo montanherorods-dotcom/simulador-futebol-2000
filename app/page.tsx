@@ -104,8 +104,9 @@ export default function Home() {
     setProcessando(true);
     const logs = await avancarFasesEstaduais();
     await carregarCompeticao();
-    setProcessando(false);
-          logs.length > 0
+       setProcessando(false);
+    alert(
+      logs.length > 0
         ? "✅ Fases atualizadas:\n• " + logs.join("\n• ")
         : "ℹ️ Nenhuma nova fase para gerar nesta data."
     );
