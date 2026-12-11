@@ -11,12 +11,21 @@ export default function FichaClubePage() {
   const clubeId = Number(params.id);
 
   const [clube, setClube] = useState<any>(null);
+  const [todosClubes, setTodosClubes] = useState<any[]>([]);
+  const [clubeDestinoId, setClubeDestinoId] = useState<number>(0);
+  const [anoCorteMigracao, setAnoCorteMigracao] = useState<number>(2000);
   const [novaForca, setNovaForca] = useState(50);
   const [anoFiltro, setAnoFiltro] = useState(2000);
   const [semFiltro, setSemFiltro] = useState(1);
   const [elenco, setElenco] = useState<any[]>([]);
   const [idolos, setIdolos] = useState<any[]>([]);
   const [titulos, setTitulos] = useState<any[]>([]);
+
+  useEffect(() => {
+    supabase.from("clubes").select("id, nome").order("nome").then(({ data }) => {
+      if (data) setTodosClubes(data);
+    });
+  }, []);
 
   useEffect(() => {
     if (clubeId) carregarClube();
@@ -26,20 +35,23 @@ export default function FichaClubePage() {
     const { data: c } = await supabase.from("clubes").select("*, regioes(nome, sigla)").eq("id", clubeId).single();
     if (c) { setClube(c); setNovaForca(c.forca_atual); }
 
-    // Elenco do Ano/Semestre selecionado
-    const { data: carr } = await supabase
-      .from("carreiras_semestrais")
-      .select("*, atletas(*)")
-      .eq("clube_id", clubeId)
-      .eq("ano", anoFiltro)
-      .eq("semestre", semFiltro);
+    const [{ data: carr }, { data: pars }] = await Promise.all([
+      supabase.from("carreiras_semestrais").select("*, atletas(*)").eq("clube_id", clubeId).eq("ano", anoFiltro).eq("semestre", semFiltro),
+      supabase.from("paralelos_70").select("atleta_id, nome_paralelo_70").eq("clube_id", clubeId).eq("ano", anoFiltro).eq("semestre", semFiltro),
+    ]);
 
+    const mapaPar = new Map((pars || []).map((p: any) => [p.atleta_id, p.nome_paralelo_70]));
     const lista = (carr || [])
-      .map((item: any) => ({ ...item.atletas, camisa: item.numero_camisa, jogos_sem: item.jogos, gols_sem: item.gols }))
+      .map((item: any) => ({
+        ...item.atletas,
+        camisa: item.numero_camisa,
+        jogos_sem: item.jogos,
+        gols_sem: item.gols,
+        nome_paralelo: mapaPar.get(item.atletas?.id) || null,
+      }))
       .sort((a: any, b: any) => (ORDEM_POS[a.posicao_principal] || 9) - (ORDEM_POS[b.posicao_principal] || 9));
     setElenco(lista);
 
-    // Títulos conquistados
     const { data: tits } = await supabase
       .from("classificacoes")
       .select("edicoes_competicao(ano, competicoes(nome))")
@@ -47,7 +59,6 @@ export default function FichaClubePage() {
       .eq("fase_alcancada", "CAMPEAO");
     if (tits) setTitulos(tits);
 
-    // Compilado histórico de jogos/gols no clube
     const { data: esc } = await supabase
       .from("escalacoes_partida")
       .select("atleta_id, atletas(id, nome, posicao_principal)")
@@ -70,10 +81,28 @@ export default function FichaClubePage() {
     });
     setIdolos(Object.values(mapaIdolos).sort((a: any, b: any) => b.jogos - a.jogos));
   }
-
   async function salvarForca() {
     await supabase.from("clubes").update({ forca_atual: novaForca }).eq("id", clubeId);
     alert("Força atualizada!");
+    carregarClube();
+  }
+
+  async function migrarHistoricoClube() {
+    if (!clubeDestinoId || clubeDestinoId === clubeId) {
+      return alert("Selecione um clube de destino diferente do atual!");
+    }
+    const dest = todosClubes.find((c) => c.id === clubeDestinoId);
+    const ok = window.confirm(
+      `⚠️ Confirmar migração APENAS dos elencos históricos de "${clube.nome}" para "${dest?.nome}" a partir de ${anoCorteMigracao}? (Os jogos não são alterados)`
+    );
+    if (!ok) return;
+
+    await Promise.all([
+      supabase.from("carreiras_semestrais").update({ clube_id: clubeDestinoId }).eq("clube_id", clubeId).gte("ano", anoCorteMigracao),
+      supabase.from("paralelos_70").update({ clube_id: clubeDestinoId }).eq("clube_id", clubeId).gte("ano", anoCorteMigracao),
+    ]);
+
+    alert(`✅ Histórico de atletas a partir de ${anoCorteMigracao} migrado para ${dest?.nome}!`);
     carregarClube();
   }
 
@@ -81,22 +110,36 @@ export default function FichaClubePage() {
 
   return (
     <div className="space-y-3 text-xs">
-      <div className="elifoot-box p-3 flex flex-wrap justify-between items-center gap-2">
-        <div>
-          <h1 className="text-lg font-bold text-[#ffd700]">{clube.nome} ({clube.regioes?.sigla})</h1>
-          <p>Ranking Nacional: <b>#{clube.ranking_nacional}</b></p>
+      <div className="elifoot-box p-3 space-y-2">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h1 className="text-lg font-bold text-[#ffd700]">{clube.nome} ({clube.regioes?.sigla})</h1>
+            <p>Ranking Nacional: <b>#{clube.ranking_nacional}</b></p>
+          </div>
+          <div className="flex items-center gap-2 bg-[#001a33] p-2 border border-[#5c9ead]">
+            <span className="font-bold text-[#ffd700]">Força (1-100):</span>
+            <input type="number" min={1} max={100} value={novaForca} onChange={(e) => setNovaForca(Number(e.target.value))} className="bg-white text-black w-14 text-center font-bold py-0.5" />
+            <button onClick={salvarForca} className="elifoot-btn">Salvar</button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 bg-[#001a33] p-2 border border-[#5c9ead]">
-          <span className="font-bold text-[#ffd700]">Força (1-100):</span>
-          <input type="number" min={1} max={100} value={novaForca} onChange={(e) => setNovaForca(Number(e.target.value))} className="bg-white text-black w-14 text-center font-bold py-0.5" />
-          <button onClick={salvarForca} className="elifoot-btn">Salvar</button>
+
+        <div className="bg-[#001a33] p-2 border border-[#004488] flex flex-wrap items-center gap-2">
+          <span className="text-[#90ee90] font-bold">🔄 Substituir / Migrar Elenco Histórico para:</span>
+          <select value={clubeDestinoId} onChange={(e) => setClubeDestinoId(Number(e.target.value))} className="bg-white text-black px-2 py-0.5 font-bold">
+            <option value={0}>-- Selecione Clube Destino --</option>
+            {todosClubes.filter((c) => c.id !== clubeId).map((c) => (
+              <option key={c.id} value={c.id}>{c.nome}</option>
+            ))}
+          </select>
+          <span>a partir de:</span>
+          <input type="number" value={anoCorteMigracao} onChange={(e) => setAnoCorteMigracao(Number(e.target.value))} className="bg-white text-black w-20 px-2 py-0.5 font-bold text-center" />
+          <button type="button" onClick={migrarHistoricoClube} className="elifoot-btn">Migrar Elenco</button>
         </div>
       </div>
 
-      {/* NAVEGADOR DE ELENCOS POR ANO/SEMESTRE */}
       <div className="elifoot-box p-3 space-y-2">
         <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
-          <h2 className="text-[#ffd700] font-bold">ELENCO POR TEMPORADA</h2>
+          <h2 className="text-[#ffd700] font-bold">ELENCO POR TEMPORADA (🔴 Base 70s / 🔵 Paralelo)</h2>
           <div className="flex gap-2">
             <input type="number" value={anoFiltro} onChange={(e) => setAnoFiltro(Number(e.target.value))} className="bg-white text-black w-20 px-2 py-0.5 font-bold" />
             <select value={semFiltro} onChange={(e) => setSemFiltro(Number(e.target.value))} className="bg-white text-black px-2 py-0.5 font-bold">
@@ -112,7 +155,11 @@ export default function FichaClubePage() {
               <tr key={a.id} className="border-b border-[#004488]">
                 <td className="p-1 font-bold text-[#ffd700]">{a.posicao_principal}</td>
                 <td className="p-1">{a.camisa || "-"}</td>
-                <td className="p-1 font-bold"><a href={`/atletas/${a.id}`} className="underline hover:text-[#ffd700]">{a.nome} {a.nacionalidade !== "BRA" ? `(${a.nacionalidade})` : ""}</a></td>
+                <td className="p-1 font-bold">
+                  <a href={`/atletas/${a.id}`} className={`underline hover:text-[#ffd700] ${a.nome_paralelo ? "text-[#60a5fa]" : "text-[#f87171]"}`}>
+                    {a.nome_paralelo ? `${a.nome_paralelo} (${a.nome})` : a.nome} {a.nacionalidade !== "BRA" ? `(${a.nacionalidade})` : ""}
+                  </a>
+                </td>
                 <td className="p-1">{semFiltro === 1 ? anoFiltro - a.ano_nascimento - 1 : anoFiltro - a.ano_nascimento}</td>
                 <td className="p-1">{a.jogos_sem}</td>
                 <td className="p-1">{a.gols_sem}</td>
@@ -122,7 +169,6 @@ export default function FichaClubePage() {
         </table>
       </div>
 
-      {/* GALERIA DE TÍTULOS E ÍDOLOS */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="elifoot-box p-3">
           <h3 className="text-[#ffd700] font-bold border-b border-[#5c9ead] pb-1 mb-2">🏆 SALA DE TROFÉUS</h3>
