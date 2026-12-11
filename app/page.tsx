@@ -405,8 +405,6 @@ export default function Home() {
                     </div>
                     <a href={`/sumula/${p.id}`} className="bg-[#ffd700] text-black font-bold px-2 py-0.5">📋 Súmula</a>
                   </div>
-                    <a href={`/sumula/${p.id}`} className="bg-[#ffd700] text-black font-bold px-2 py-0.5">📋 Súmula</a>
-                  </div>
                 </div>
               ))}
             </div>
