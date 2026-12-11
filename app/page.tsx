@@ -171,8 +171,10 @@ export default function Home() {
         const gruposMataMata = [
       "Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca",
       "Semifinal Acesso", "Playoff Descenso C", "Final Série C",
-      "16-avos", "Oitavas", "Quartas", "Playoff Acesso D", "Playoff Final C x D"
+      "16-avos", "Oitavas", "Quartas", "Playoff Acesso D", "Playoff Final C x D",
+      "Playoff Série A x B"
     ];
+
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
 
     for (const p of novaLista) {
