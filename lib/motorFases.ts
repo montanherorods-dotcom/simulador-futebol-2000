@@ -235,10 +235,15 @@ export async function avancarFasesEstaduais(): Promise<string[]> {
   const logs: string[] = [];
   const msgCdb = await avancarCopaDoBrasil();
   if (msgCdb) logs.push(msgCdb);
+  const logsConmebol = await avancarFasesConmebol();
+  logs.push(...logsConmebol);
+  const logsEuropa = await avancarEuropaEMundial();
+  logs.push(...logsEuropa);
   const logsAB = await avancarFasesSerieAB();
   logs.push(...logsAB);
   const logsCD = await avancarFasesSerieCD();
   logs.push(...logsCD);
+
 
   const { data: comps } = await supabase.from("competicoes").select("id, nome").eq("bloco", "BR_ESTADUAL");
 
