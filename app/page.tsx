@@ -193,7 +193,12 @@ export default function Home() {
     if (compSelecionada === "Campeonato Brasileiro - Série C") {
       return pos <= 4 ? "bg-[#0055cc] text-white font-bold" : "bg-[#d97706] text-white font-bold";
     }
-    if (compSelecionada.startsWith("Liga Nacional - ")) {
+        if (compSelecionada.startsWith("Liga Nacional - ")) {
+      if (pos === 1) return "bg-[#0055cc] text-white font-bold"; // Apenas o Campeão vai direto à Champions
+      if (pos >= 15) return "bg-[#cc0000] text-white font-bold";
+      return "bg-[#002244]";
+    }
+ {
       if (pos === 1) return "bg-[#0055cc] text-white font-bold";
       if (pos === 2) return "bg-[#0d9488] text-white font-bold";
       if (pos >= 15) return "bg-[#cc0000] text-white font-bold";
