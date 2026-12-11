@@ -89,11 +89,17 @@ function gerarCariocaCompleto(clubesRJ: any[], edId: number) {
   return { classif, partidas: [...jogosRio, ...jogosGb] };
 }
 export async function gerarCalendarioInicial2000() {
-  await supabase.from("edicoes_competicao").delete().eq("ano", 2000);
+  const { data: edsAntigas } = await supabase.from("edicoes_competicao").select("id").eq("ano", 2000);
+  if (edsAntigas && edsAntigas.length > 0) {
+    const idsAntigos = edsAntigas.map((e: any) => e.id);
+    await supabase.from("partidas").delete().in("edicao_id", idsAntigos);
+    await supabase.from("classificacoes").delete().in("edicao_id", idsAntigos);
+    await supabase.from("edicoes_competicao").delete().in("id", idsAntigos);
+  }
 
   const [resComps, resClubes, resRegioes] = await Promise.all([
     supabase.from("competicoes").select("id, nome, bloco, regiao_id, divisao"),
-    supabase.from("clubes").select("id, nome, regiao_id, ranking_nacional").order("ranking_nacional"),
+    supabase.from("clubes").select("id, nome, regiao_id, ranking_nacional, forca_atual").order("ranking_nacional", { ascending: true, nullsFirst: false }).order("forca_atual", { ascending: false }).order("id"),
     supabase.from("regioes").select("id, nome, sigla, nivel_simulacao, nivel_uefa, coeficiente_uefa").order("coeficiente_uefa", { ascending: false }),
   ]);
 
