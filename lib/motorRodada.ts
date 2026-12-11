@@ -1,7 +1,8 @@
 import { supabase } from "./supabase";
 
-const DATAS_ESTADUAIS =;
-const DATAS_COPAS_GRUPOS =;
+const DATAS_ESTADUAIS = Array.from({ length: 15 }, (_, i) => i * 2 + 1).filter((d) => d !== 4);
+const DATAS_COPAS_GRUPOS = Array.from({ length: 6 }, (_, i) => 4 + i * 2);
+
 
 export function simularGols(forcaAtaque: number, forcaDefesa: number, mando: "CASA" | "FORA" | "NEUTRO"): number {
   const bonusMando = mando === "CASA" ? 1.18 : mando === "FORA" ? 0.86 : 1.0;
