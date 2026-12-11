@@ -169,7 +169,7 @@ export async function avancarFasesSerieCD(): Promise<string[]> {
           tops.push(ord.slice(0, 4).map((r) => r.clube_id));
           bots.push(ord.slice(4, 8).map((r) => r.clube_id));
         });
-        const datas2 =;
+        const datas2 = Array.from({ length: 6 }, (_, i) => 42 + i);
         const novasCls: any[] = [];
 
         const novasJgs: any[] = [];
