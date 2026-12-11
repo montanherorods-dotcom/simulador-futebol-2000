@@ -155,15 +155,15 @@ export default function Home() {
         const fM = filaPorClube[p.mandante_id] || [];
         const idxM = fM.slice(0, 3).findIndex((c) => c.mando === "CASA");
         const cartaM = idxM >= 0 ? fM.splice(idxM, 1)[0] : fM.shift();
-        if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
-        else { p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, "CASA"); }
+                if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
+        else { p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "CASA"); }
       }
       if (p.gols_v_edit === "") {
         const fV = filaPorClube[p.visitante_id] || [];
         const idxV = fV.slice(0, 3).findIndex((c) => c.mando === "FORA");
         const cartaV = idxV >= 0 ? fV.splice(idxV, 1)[0] : fV.shift();
         if (cartaV) { p.gols_v_edit = cartaV.gols_feitos; p.excel_visitante_id = cartaV.id; p.arts_v = resolver(cartaV.autores_gols_raw, p.visitante_id); }
-        else { p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, "FORA"); }
+        else { p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "FORA"); }
       }
     }
     setPartidas(novaLista);
