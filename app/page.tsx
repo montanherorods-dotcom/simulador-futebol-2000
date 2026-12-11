@@ -117,45 +117,13 @@ export default function Home() {
   }
 
   function aplicarCartaManual(partidaIdx: number, lado: "M" | "V", carta: any) {
-    const novaLista = [...partidas];
-    const p = novaLista[partidaIdx];
-    const nomes = (carta.autores_gols_raw || "").split(",").map((n: string) => n.trim()).filter(Boolean);
-    if (lado === "M") { p.gols_m_edit = carta.gols_feitos; p.excel_mandante_id = carta.id; p.arts_m = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" })); }
-    else { p.gols_v_edit = carta.gols_feitos; p.excel_visitante_id = carta.id; p.arts_v = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" })); }
-    setPartidas(novaLista);
-  }
-
-  async function calcularPreviaRodada() {
-    setProcessando(true);
-    const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
-    const semestre = dataAtual <= 27 ? 1 : 2;
-
-    const [resFila, resParalelos] = await Promise.all([
-      supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).order("data_origem"),
-      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").in("clube_id", idsClubes).eq("ano", 2000).eq("semestre", semestre),
-    ]);
-
-    const filaPorClube: Record<number, any[]> = {};
-    (resFila.data || []).forEach((item) => {
-      if (!filaPorClube[item.clube_id]) filaPorClube[item.clube_id] = [];
-      filaPorClube[item.clube_id].push(item);
-    });
-
-    const resolver = (raw: string, clubeId: number) => {
-      if (!raw) return [];
-      return raw.split(",").map((n) => n.trim()).filter(Boolean).map((nome70) => {
-        const m = (resParalelos.data || []).find((pr: any) => pr.clube_id === clubeId && pr.nome_paralelo_70.toLowerCase() === nome70.toLowerCase());
-        return m && m.atletas ? { atleta_id: m.atleta_id, nome_exibicao: (m.atletas as any).nome, tipo: "AZUL" } : { atleta_id: null, nome_exibicao: nome70, tipo: "VERMELHO" };
-      });
-    };
-
-    const novaLista = [...partidas];
+        const novaLista = [...partidas];
     for (const p of novaLista) {
       if (p.gols_m_edit === "") {
         const fM = filaPorClube[p.mandante_id] || [];
         const idxM = fM.slice(0, 3).findIndex((c) => c.mando === "CASA");
         const cartaM = idxM >= 0 ? fM.splice(idxM, 1)[0] : fM.shift();
-                if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
+        if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
         else { p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "CASA"); }
       }
       if (p.gols_v_edit === "") {
@@ -168,15 +136,13 @@ export default function Home() {
     }
     setPartidas(novaLista);
 
-        const gruposMataMata = [
+    const gruposMataMata = [
       "Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca",
       "Semifinal Acesso", "Playoff Descenso C", "Final Série C",
       "16-avos", "Oitavas", "Quartas", "Playoff Acesso D", "Playoff Final C x D",
       "Playoff Série A x B"
     ];
-
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
-
     for (const p of novaLista) {
       if (gruposMataMata.includes(p.grupo)) continue;
       const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
@@ -225,6 +191,7 @@ export default function Home() {
       return "bg-[#002244]";
     }
     if (compSelecionada === "Campeonato Brasileiro - Série C") return pos <= 4 ? "bg-[#0055cc] text-white font-bold" : "bg-[#d97706] text-white font-bold";
+    if (compSelecionada === "Campeonato Brasileiro - Série D") return pos <= 2 ? "bg-[#0055cc] text-white font-bold" : "bg-[#002244]";
     if (compSelecionada.startsWith("Liga Nacional - ")) {
       if (pos === 1) return "bg-[#0055cc] text-white font-bold";
       if (pos >= 15) return "bg-[#cc0000] text-white font-bold";
@@ -305,8 +272,6 @@ export default function Home() {
             <button onClick={() => setCompSelecionada("Copa da UEFA")} className="elifoot-btn">🏆 Copa da UEFA</button>
             <button onClick={() => setCompSelecionada("Copa Intertoto")} className="elifoot-btn">🏆 Copa Intertoto</button>
             <button onClick={() => setCompSelecionada("Mundial de Clubes")} className="elifoot-btn">🌍 Mundial</button>
-          </>
-        )}
           </>
         )}
         {blocoAtivo === "ESTRANGEIRO" && (
