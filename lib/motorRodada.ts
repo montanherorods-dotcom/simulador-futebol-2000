@@ -1,8 +1,16 @@
 import { supabase } from "./supabase";
 
+// Datas exatas sem conflitos (54 datas)
 const DATAS_ESTADUAIS = Array.from({ length: 15 }, (_, i) => i * 2 + 1).filter((d) => d !== 4);
 const DATAS_COPAS_SUL = Array.from({ length: 6 }, (_, i) => 4 + i * 2);
-const DATAS_PRELIM_EUROPA = Array.from({ length: 2 }, (_, i) => 5 + i * 4); // Datas 5 e 9
+
+// Calendário Alternado Internacional (30 Liga [15+15] + 9 Copa + 13 Europeias + 1 Supercopa + 1 Mundial = 54)
+const DATAS_LIGA_EXT = [
+  1, 3, 4, 6, 7, 8, 10, 12, 13, 15, 16, 18, 20, 22, 24,
+  28, 30, 31, 33, 35, 36, 38, 40, 41, 43, 45, 46, 48, 50, 52
+];
+const DATAS_COPA_EXT_1FASE =; // 1ª Fase Ida e Volta (32 clubes)
+const DATAS_PRELIM_EUROPA =;  // Preliminar 1 e 2 (Ida e Volta)
 
 export function simularGols(forcaAtaque: number, forcaDefesa: number, mando: "CASA" | "FORA" | "NEUTRO"): number {
   const bonusMando = mando === "CASA" ? 1.18 : mando === "FORA" ? 0.86 : 1.0;
@@ -85,7 +93,7 @@ export async function gerarCalendarioInicial2000() {
   const [resComps, resClubes, resRegioes] = await Promise.all([
     supabase.from("competicoes").select("id, nome, bloco, regiao_id, divisao"),
     supabase.from("clubes").select("id, nome, regiao_id, ranking_nacional").order("ranking_nacional"),
-    supabase.from("regioes").select("id, sigla, continente, nivel_uefa, coeficiente_uefa").order("coeficiente_uefa", { ascending: false }),
+    supabase.from("regioes").select("id, nome, sigla, nivel_simulacao, nivel_uefa, coeficiente_uefa").order("coeficiente_uefa", { ascending: false }),
   ]);
 
   const comps = resComps.data || [];
@@ -98,7 +106,7 @@ export async function gerarCalendarioInicial2000() {
   const todasClassif: any[] = [];
   const todasPartidas: any[] = [];
 
-  // 1. BRASILEIRÃO SÉRIES A, B E C (DATAS 28 A 46)
+  // 1. BRASIL: SÉRIES A, B, C + COPA DO BRASIL + 27 ESTADUAIS
   for (const comp of comps.filter((c) => c.bloco === "BR_NACIONAL" && [1, 2].includes(c.divisao))) {
     const edId = mapaEdicao.get(comp.id);
     if (!edId) continue;
@@ -108,10 +116,9 @@ export async function gerarCalendarioInicial2000() {
     todasPartidas.push(...gerarConfrontosDatasEspecificas(lista.map((c) => c.id), Array.from({ length: 19 }, (_, i) => 28 + i), 2, edId));
   }
 
-  const compC = comps.find((c) => c.nome === "Campeonato Brasileiro - Série C");
+  const edC = mapaEdicao.get(comps.find((c) => c.nome === "Campeonato Brasileiro - Série C")?.id || 0);
   const clubesC = clubes.filter((cl) => cl.ranking_nacional >= 41 && cl.ranking_nacional <= 72);
-  if (compC && mapaEdicao.get(compC.id) && clubesC.length === 32) {
-    const edC = mapaEdicao.get(compC.id)!;
+  if (edC && clubesC.length === 32) {
     const datasC = Array.from({ length: 14 }, (_, i) => 28 + i);
     ["Grupo A", "Grupo B", "Grupo C", "Grupo D"].forEach((g, idx) => {
       const slice = clubesC.slice(idx * 8, (idx + 1) * 8);
@@ -120,9 +127,7 @@ export async function gerarCalendarioInicial2000() {
     });
   }
 
-  // 2. COPA DO BRASIL (64 CLUBES - 1ª FASE NAS DATAS 4 E 6)
-  const compCdb = comps.find((c) => c.nome === "Copa do Brasil");
-  const edCdb = compCdb ? mapaEdicao.get(compCdb.id) : null;
+  const edCdb = mapaEdicao.get(comps.find((c) => c.nome === "Copa do Brasil")?.id || 0);
   const isentosSul = ["Palmeiras", "Flamengo", "Corinthians", "Juventude", "Atlético Mineiro", "Vitória"];
   if (edCdb) {
     const elegiveis = clubes.filter((c) => c.ranking_nacional <= 72 && !isentosSul.includes(c.nome)).slice(0, 64);
@@ -135,12 +140,10 @@ export async function gerarCalendarioInicial2000() {
     }
   }
 
-  // 3. TODOS OS 27 ESTADUAIS
   for (const est of comps.filter((c) => c.bloco === "BR_ESTADUAL")) {
     const edId = mapaEdicao.get(est.id);
     const lista = clubes.filter((cl) => cl.regiao_id === est.regiao_id);
     if (!edId || lista.length < 4) continue;
-
     if (est.nome === "Campeonato Rio de Janeiro") {
       const rj = gerarCariocaCompleto(lista, edId);
       todasClassif.push(...rj.classif);
@@ -158,7 +161,7 @@ export async function gerarCalendarioInicial2000() {
       todasPartidas.push(...gerarConfrontosDatasEspecificas(ids, DATAS_ESTADUAIS.slice(7, 14), 1, edId, "UNICO", true));
     }
   }
-  // 4. LIBERTADORES (16 GRUPOS) E MERCOSUL (12 DIRETOS + 8 PRELIMINAR DATAS 2 E 3)
+  // 2. AMÉRICA DO SUL: LIBERTADORES (16 GRUPOS) + MERCOSUL (12 DIRETOS + 8 PRELIMINAR)
   const edLib = mapaEdicao.get(comps.find((c) => c.nome === "Copa Libertadores")?.id || 0);
   const nomesLib = ["Palmeiras", "Flamengo", "Corinthians", "Juventude", "Boca Juniors", "River Plate", "Peñarol", "Nacional-URU", "Olimpia", "Cerro Porteño", "Colo-Colo", "Universidad de Chile", "Atlético Nacional", "América de Cali", "Sporting Cristal", "LDU Quito"];
   const clsLib = nomesLib.map((n) => clubes.find((c) => c.nome === n)).filter(Boolean) as any[];
@@ -175,12 +178,12 @@ export async function gerarCalendarioInicial2000() {
 
   const edMer = mapaEdicao.get(comps.find((c) => c.nome === "Copa Mercosul")?.id || 0);
   if (edMer) {
-    const diretosMer = ["Atlético Mineiro", "Vitória", "Independiente", "San Lorenzo", "Defensor Sporting", "Guaraní-PAR", "Universidad Católica", "Deportivo Cali", "Alianza Lima", "El Nacional", "Oriente Petrolero", "Estudiantes de Mérida"];
+    const diretosMer = ["Atlético Mineiro", "Vitória", "San Lorenzo", "Vélez Sarsfield", "Defensor Sporting", "Guaraní-PAR", "Universidad Católica", "Deportivo Cali", "Alianza Lima", "El Nacional", "Oriente Petrolero", "Estudiantes de Mérida"];
     diretosMer.forEach((nome, i) => {
       const c = clubes.find((cl) => cl.nome === nome);
       if (c) todasClassif.push({ edicao_id: edMer, clube_id: c.id, grupo: "Classificados Diretos", posicao_anterior: i + 1 });
     });
-    const prelimMer = [["Universitario", "Emelec"], ["Bolívar", "The Strongest"], ["Caracas FC", "Deportivo Táchira"], ["Rosario Central", "Newell's Old Boys"]];
+    const prelimMer = [["Universitario", "Emelec"], ["Bolívar", "The Strongest"], ["Caracas FC", "Deportivo Táchira"], ["Independiente", "Racing Club"]];
     prelimMer.forEach(([n1, n2]) => {
       const c1 = clubes.find((c) => c.nome === n1), c2 = clubes.find((c) => c.nome === n2);
       if (c1 && c2) {
@@ -192,11 +195,44 @@ export async function gerarCalendarioInicial2000() {
     });
   }
 
-  // 5. PIRÂMIDE EUROPEIA (24 PAÍSES × 2 = 48 CLUBES: PRELIMINAR 1 E 2 NAS DATAS 5 E 9)
+  // 3. 10 PAÍSES DETALHADOS (ARGENTINA, JAPÃO + 8 EUROPA): 1ª DIV (16), 2ª DIV (16) E COPA (32)
+  for (const pais of regioes.filter((r) => r.nivel_simulacao === "DETALHADO")) {
+    const clsPais = clubes.filter((c) => c.regiao_id === pais.id);
+    if (clsPais.length < 32) continue;
+    const div1 = clsPais.slice(0, 16);
+    const div2 = clsPais.slice(16, 32);
+
+    const edL1 = mapaEdicao.get(comps.find((c) => c.regiao_id === pais.id && c.bloco === "EXT_LIGA" && c.divisao === 1)?.id || 0);
+    const edL2 = mapaEdicao.get(comps.find((c) => c.regiao_id === pais.id && c.bloco === "EXT_LIGA" && c.divisao === 2)?.id || 0);
+    const edCp = mapaEdicao.get(comps.find((c) => c.regiao_id === pais.id && c.bloco === "EXT_COPA")?.id || 0);
+
+    if (edL1) {
+      div1.forEach((c, i) => todasClassif.push({ edicao_id: edL1, clube_id: c.id, posicao_anterior: i + 1 }));
+      const ids1 = div1.map((c) => c.id);
+      todasPartidas.push(...gerarConfrontosDatasEspecificas(ids1, DATAS_LIGA_EXT.slice(0, 15), 1, edL1, "UNICO", false));
+      todasPartidas.push(...gerarConfrontosDatasEspecificas(ids1, DATAS_LIGA_EXT.slice(15, 30), 2, edL1, "UNICO", true));
+    }
+    if (edL2) {
+      div2.forEach((c, i) => todasClassif.push({ edicao_id: edL2, clube_id: c.id, posicao_anterior: i + 1 }));
+      const ids2 = div2.map((c) => c.id);
+      todasPartidas.push(...gerarConfrontosDatasEspecificas(ids2, DATAS_LIGA_EXT.slice(0, 15), 1, edL2, "UNICO", false));
+      todasPartidas.push(...gerarConfrontosDatasEspecificas(ids2, DATAS_LIGA_EXT.slice(15, 30), 2, edL2, "UNICO", true));
+    }
+    if (edCp) {
+      clsPais.forEach((c, i) => todasClassif.push({ edicao_id: edCp, clube_id: c.id, grupo: "1ª Fase", posicao_anterior: i + 1 }));
+      for (let i = 0; i < 16; i++) {
+        todasPartidas.push(
+          { edicao_id: edCp, data_calendario: DATAS_COPA_EXT_1FASE[0], semestre: 1, rodada_fase: "1ª Fase - Ida", grupo: "1ª Fase", mandante_id: clsPais[31 - i].id, visitante_id: clsPais[i].id, status: "AGENDADA" },
+          { edicao_id: edCp, data_calendario: DATAS_COPA_EXT_1FASE[1], semestre: 1, rodada_fase: "1ª Fase - Volta", grupo: "1ª Fase", mandante_id: clsPais[i].id, visitante_id: clsPais[31 - i].id, status: "AGENDADA" }
+        );
+      }
+    }
+  }
+
+  // 4. PIRÂMIDE EUROPEIA (PRELIMINAR 1 E 2 NAS DATAS 9 E 11)
   const edUcl = mapaEdicao.get(comps.find((c) => c.nome === "Liga dos Campeões da Europa")?.id || 0);
   const edUefa = mapaEdicao.get(comps.find((c) => c.nome === "Copa da UEFA")?.id || 0);
   const edInter = mapaEdicao.get(comps.find((c) => c.nome === "Copa Intertoto")?.id || 0);
-
   const pN1 = regioes.filter((r) => r.nivel_uefa === 1);
   const pN2 = regioes.filter((r) => r.nivel_uefa === 2);
   const pN3 = regioes.filter((r) => r.nivel_uefa === 3);
