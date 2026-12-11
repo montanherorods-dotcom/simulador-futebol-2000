@@ -1,7 +1,9 @@
 import { supabase } from "./supabase";
 import { avancarFasesSerieCD } from "./motorSerieCD";
+import { avancarFasesSerieAB } from "./motorSerieAB";
 
 function ordenarClassif(lista: any[]) {
+
 
   return [...lista].sort((a, b) => {
     if (b.pontos !== a.pontos) return b.pontos - a.pontos;
@@ -230,10 +232,13 @@ export async function avancarFasesEstaduais(): Promise<string[]> {
   const logs: string[] = [];
   const msgCdb = await avancarCopaDoBrasil();
   if (msgCdb) logs.push(msgCdb);
+  const logsAB = await avancarFasesSerieAB();
+  logs.push(...logsAB);
   const logsCD = await avancarFasesSerieCD();
   logs.push(...logsCD);
 
   const { data: comps } = await supabase.from("competicoes").select("id, nome").eq("bloco", "BR_ESTADUAL");
+
 
   if (!comps) return logs;
 
