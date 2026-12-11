@@ -1,6 +1,9 @@
 import { supabase } from "./supabase";
 import { avancarFasesSerieCD } from "./motorSerieCD";
 import { avancarFasesSerieAB } from "./motorSerieAB";
+import { avancarFasesConmebol } from "./motorConmebol";
+import { avancarEuropaEMundial } from "./motorEuropaMundial";
+
 
 function ordenarClassif(lista: any[]) {
 
