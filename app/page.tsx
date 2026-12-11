@@ -5,7 +5,6 @@ import { supabase } from "../lib/supabase";
 import { gerarCalendarioInicial2000, simularGols } from "../lib/motorRodada";
 import { avancarFasesEstaduais } from "../lib/motorFases";
 
-
 const PAISES_DETALHADOS = [
   "Argentina", "Japão", "Espanha", "Itália", "Inglaterra",
   "Alemanha", "França", "Holanda", "Portugal", "Rússia"
@@ -101,6 +100,17 @@ export default function Home() {
     alert("✅ Calendário 2000 limpo e gerado!");
   }
 
+  async function executarAvancarFases() {
+    setProcessando(true);
+    const logs = await avancarFasesEstaduais();
+    await carregarCompeticao();
+    setProcessando(false);
+    alert(
+      logs.length > 0
+        ? "✅ Fases atualizadas:\n• " + logs.join("\n• ")
+        : "ℹ️ Nenhuma nova fase para gerar nesta data."
+    );
+  }
   async function abrirTrocaCarta(clubeId: number) {
     const { data } = await supabase.from("fila_excel_70").select("*").eq("clube_id", clubeId).eq("consumido", false).order("data_origem").limit(10);
     setCartasDisponiveis((prev) => ({ ...prev, [clubeId]: data || [] }));
@@ -158,8 +168,10 @@ export default function Home() {
     }
     setPartidas(novaLista);
 
+    const gruposMataMata = ["Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca"];
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
     for (const p of novaLista) {
+      if (gruposMataMata.includes(p.grupo)) continue;
       const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
       const rowM = copiaTabela.find((r) => r.clube_id === p.mandante_id);
       const rowV = copiaTabela.find((r) => r.clube_id === p.visitante_id);
@@ -196,9 +208,8 @@ export default function Home() {
       derrotas: r.derrotas, gols_pro: r.gols_pro, gols_contra: r.gols_contra, posicao_anterior: r.pos_antes,
     }));
 
-    Promise.all([supabase.from("partidas").upsert(updatesPartidas), supabase.from("classificacoes").upsert(updatesClassif)]);
+    await Promise.all([supabase.from("partidas").upsert(updatesPartidas), supabase.from("classificacoes").upsert(updatesClassif)]);
   }
-
   function corPosicao(pos: number, total: number, grupo: string) {
     if (compSelecionada.includes("Série A") || compSelecionada.includes("Série B")) {
       if (pos <= 8) return "bg-[#0055cc] text-white font-bold";
@@ -255,6 +266,7 @@ export default function Home() {
           <button onClick={() => { setBlocoAtivo("CONTINENTE"); setCompSelecionada("Copa Libertadores"); }} className={`elifoot-btn ${blocoAtivo === "CONTINENTE" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🌎 Continentes</button>
           <button onClick={() => { setBlocoAtivo("ESTRANGEIRO"); setCompSelecionada(`Liga Nacional - ${paisSelecionado}`); }} className={`elifoot-btn ${blocoAtivo === "ESTRANGEIRO" ? "ring-2 ring-[#ffd700]" : "opacity-80"}`}>🌐 Ligas Estrangeiras</button>
           <button onClick={inicializar2000} disabled={processando} className="elifoot-btn">{processando ? "Gerando..." : "⚡ Recriar Calendário 2000"}</button>
+          <button onClick={executarAvancarFases} disabled={processando} className="elifoot-btn">{processando ? "Processando..." : "⚡ Avançar Fases"}</button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -297,7 +309,6 @@ export default function Home() {
           </>
         )}
       </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <div className="lg:col-span-5 elifoot-box p-3 space-y-2">
           <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
@@ -333,6 +344,7 @@ export default function Home() {
             </div>
           )}
         </div>
+
         <div className="lg:col-span-7 elifoot-box p-3 space-y-3">
           <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
             <h2 className="text-[#ffd700] font-bold uppercase">{compSelecionada} {tabelaPrevia ? "(PRÉVIA)" : ""}</h2>
@@ -371,33 +383,28 @@ export default function Home() {
                   {nomeGrupo !== "UNICO" && <h3 className="text-[#90ee90] font-bold">{nomeGrupo}</h3>}
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-[#001a33] text-[#ffd700]">
-                        <th className="p-1">Pos</th><th className="p-1">Var</th>
-                        <th onClick={() => clicarOrdenar("NOME")} className="p-1 cursor-pointer hover:underline">Clube ⇅</th>
-                        <th onClick={() => clicarOrdenar("pontos")} className="p-1 text-center cursor-pointer hover:underline">PG ⇅</th>
-                        <th onClick={() => clicarOrdenar("jogos")} className="p-1 text-center cursor-pointer hover:underline">J ⇅</th>
-                        <th onClick={() => clicarOrdenar("vitorias")} className="p-1 text-center cursor-pointer hover:underline">V ⇅</th>
-                        <th onClick={() => clicarOrdenar("empates")} className="p-1 text-center cursor-pointer hover:underline">E ⇅</th>
-                        <th onClick={() => clicarOrdenar("derrotas")} className="p-1 text-center cursor-pointer hover:underline">D ⇅</th>
-                        <th onClick={() => clicarOrdenar("gols_pro")} className="p-1 text-center cursor-pointer hover:underline">GP ⇅</th>
-                        <th onClick={() => clicarOrdenar("gols_contra")} className="p-1 text-center cursor-pointer hover:underline">GC ⇅</th>
-                        <th onClick={() => clicarOrdenar("SG")} className="p-1 text-center cursor-pointer hover:underline">SG ⇅</th>
+                      <tr className="bg-[#003366] text-[#ffd700]">
+                        <th className="p-1">#</th>
+                        <th onClick={() => clicarOrdenar("NOME")} className="p-1 cursor-pointer">Clube</th>
+                        <th onClick={() => clicarOrdenar("pontos")} className="p-1 cursor-pointer text-center">P</th>
+                        <th onClick={() => clicarOrdenar("jogos")} className="p-1 cursor-pointer text-center">J</th>
+                        <th onClick={() => clicarOrdenar("vitorias")} className="p-1 cursor-pointer text-center">V</th>
+                        <th onClick={() => clicarOrdenar("empates")} className="p-1 cursor-pointer text-center">E</th>
+                        <th onClick={() => clicarOrdenar("derrotas")} className="p-1 cursor-pointer text-center">D</th>
+                        <th onClick={() => clicarOrdenar("gols_pro")} className="p-1 cursor-pointer text-center">GP</th>
+                        <th onClick={() => clicarOrdenar("gols_contra")} className="p-1 cursor-pointer text-center">GC</th>
+                        <th onClick={() => clicarOrdenar("SG")} className="p-1 cursor-pointer text-center">SG</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {rowsGrupo.map((r, idx) => {
-                        const pos = idx + 1;
-                        const diff = (r.pos_antes || r.posicao_anterior || pos) - pos;
+                      {rowsGrupo.map((r, i) => {
+                        const pos = i + 1;
+                        const diff = r.pos_antes ? r.pos_antes - pos : 0;
                         return (
-                          <tr key={r.id} className="border-b border-[#004488] hover:bg-[#004488]">
-                            <td className={`p-1 text-center w-8 ${corPosicao(pos, rowsGrupo.length, nomeGrupo)}`}>{pos}º</td>
-                            <td className="p-1 text-center font-bold">
-                              {diff > 0 && <span className="text-[#90ee90]">▲+{diff}</span>}
-                              {diff < 0 && <span className="text-[#ff4444]">▼{diff}</span>}
-                              {diff === 0 && <span className="text-gray-400">=</span>}
-                            </td>
-                            <td className="p-1 font-bold"><a href={`/clubes/${r.clube_id}`} className="hover:text-[#ffd700] underline">{r.clubes?.nome}</a></td>
-                            <td className="p-1 text-center font-bold text-[#ffd700]">{r.pontos}</td>
+                          <tr key={r.id} className={`${corPosicao(pos, rowsGrupo.length, nomeGrupo)} border-b border-[#004488]`}>
+                            <td className="p-1">{pos}º{diff > 0 && <span className="text-[#90ee90] ml-1">▲</span>}{diff < 0 && <span className="text-[#ff8080] ml-1">▼</span>}</td>
+                            <td className="p-1"><a href={`/clubes/${r.clube_id}`} className="hover:underline">{r.clubes?.nome}</a></td>
+                            <td className="p-1 text-center font-bold">{r.pontos}</td>
                             <td className="p-1 text-center">{r.jogos}</td>
                             <td className="p-1 text-center">{r.vitorias}</td>
                             <td className="p-1 text-center">{r.empates}</td>
