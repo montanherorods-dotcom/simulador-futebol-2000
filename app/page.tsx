@@ -105,19 +105,51 @@ export default function Home() {
     const logs = await avancarFasesEstaduais();
     await carregarCompeticao();
     setProcessando(false);
-    alert(
-      logs.length > 0
+          logs.length > 0
         ? "✅ Fases atualizadas:\n• " + logs.join("\n• ")
         : "ℹ️ Nenhuma nova fase para gerar nesta data."
     );
   }
+
   async function abrirTrocaCarta(clubeId: number) {
     const { data } = await supabase.from("fila_excel_70").select("*").eq("clube_id", clubeId).eq("consumido", false).order("data_origem").limit(10);
     setCartasDisponiveis((prev) => ({ ...prev, [clubeId]: data || [] }));
   }
 
   function aplicarCartaManual(partidaIdx: number, lado: "M" | "V", carta: any) {
-        const novaLista = [...partidas];
+    const novaLista = [...partidas];
+    const p = novaLista[partidaIdx];
+    const nomes = (carta.autores_gols_raw || "").split(",").map((n: string) => n.trim()).filter(Boolean);
+    if (lado === "M") { p.gols_m_edit = carta.gols_feitos; p.excel_mandante_id = carta.id; p.arts_m = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" })); }
+    else { p.gols_v_edit = carta.gols_feitos; p.excel_visitante_id = carta.id; p.arts_v = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" })); }
+    setPartidas(novaLista);
+  }
+
+  async function calcularPreviaRodada() {
+    setProcessando(true);
+    const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
+    const semestre = dataAtual <= 27 ? 1 : 2;
+
+    const [resFila, resParalelos] = await Promise.all([
+      supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).order("data_origem"),
+      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").in("clube_id", idsClubes).eq("ano", 2000).eq("semestre", semestre),
+    ]);
+
+    const filaPorClube: Record<number, any[]> = {};
+    (resFila.data || []).forEach((item) => {
+      if (!filaPorClube[item.clube_id]) filaPorClube[item.clube_id] = [];
+      filaPorClube[item.clube_id].push(item);
+    });
+
+    const resolver = (raw: string, clubeId: number) => {
+      if (!raw) return [];
+      return raw.split(",").map((n) => n.trim()).filter(Boolean).map((nome70) => {
+        const m = (resParalelos.data || []).find((pr: any) => pr.clube_id === clubeId && pr.nome_paralelo_70.toLowerCase() === nome70.toLowerCase());
+        return m && m.atletas ? { atleta_id: m.atleta_id, nome_exibicao: (m.atletas as any).nome, tipo: "AZUL" } : { atleta_id: null, nome_exibicao: nome70, tipo: "VERMELHO" };
+      });
+    };
+
+    const novaLista = [...partidas];
     for (const p of novaLista) {
       if (p.gols_m_edit === "") {
         const fM = filaPorClube[p.mandante_id] || [];
