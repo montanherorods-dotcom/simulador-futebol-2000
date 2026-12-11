@@ -168,8 +168,13 @@ export default function Home() {
     }
     setPartidas(novaLista);
 
-    const gruposMataMata = ["Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca"];
+        const gruposMataMata = [
+      "Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca",
+      "Semifinal Acesso", "Playoff Descenso C", "Final Série C",
+      "16-avos", "Oitavas", "Quartas", "Playoff Acesso D", "Playoff Final C x D"
+    ];
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
+
     for (const p of novaLista) {
       if (gruposMataMata.includes(p.grupo)) continue;
       const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
@@ -287,6 +292,7 @@ export default function Home() {
             <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série A")} className="elifoot-btn">Série A</button>
             <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série B")} className="elifoot-btn">Série B</button>
             <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série C")} className="elifoot-btn">Série C</button>
+            <button onClick={() => setCompSelecionada("Campeonato Brasileiro - Série D")} className="elifoot-btn">Série D</button>
           </>
         )}
         {blocoAtivo === "CONTINENTE" && (
