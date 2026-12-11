@@ -38,7 +38,7 @@ export default function Home() {
 
   async function carregarCompeticao() {
     setTabelaPrevia(null);
-        const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", compSelecionada).limit(1);
+    const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", compSelecionada).limit(1);
     const comp = comps?.[0];
     if (!comp) {
       setEdicaoId(null);
@@ -48,7 +48,7 @@ export default function Home() {
       return;
     }
 
-    const { data: eds } = await supabase.from("edicoes_competicao").select("id").eq("competicao_id", comp.id).eq("ano", 2000).limit(1);
+    const { data: eds } = await supabase.from("edicoes_competicao").select("id").eq("competicao_id", comp.id).eq("ano", 2000).order("id", { ascending: false }).limit(1);
     const ed = eds?.[0];
     if (!ed) {
       setEdicaoId(null);
@@ -110,7 +110,7 @@ export default function Home() {
     setProcessando(true);
     const logs = await avancarFasesEstaduais();
     await carregarCompeticao();
-       setProcessando(false);
+    setProcessando(false);
     alert(
       logs.length > 0
         ? "✅ Fases atualizadas:\n• " + logs.join("\n• ")
@@ -131,13 +131,11 @@ export default function Home() {
     else { p.gols_v_edit = carta.gols_feitos; p.excel_visitante_id = carta.id; p.arts_v = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" })); }
     setPartidas(novaLista);
   }
-
   async function calcularPreviaRodada() {
     setProcessando(true);
     const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
     const semestre = dataAtual <= 27 ? 1 : 2;
-
-       const minDataSem = semestre === 1 ? 1 : 28;
+    const minDataSem = semestre === 1 ? 1 : 28;
     const maxDataSem = semestre === 1 ? 27 : 54;
 
     const [resFila, resParalelos, resClubesA] = await Promise.all([
@@ -255,6 +253,7 @@ export default function Home() {
         : Promise.resolve(),
     ]);
   }
+
   function corPosicao(pos: number, total: number, grupo: string) {
     if (compSelecionada.includes("Série A") || compSelecionada.includes("Série B")) {
       if (pos <= 8) return "bg-[#0055cc] text-white font-bold";
@@ -303,6 +302,7 @@ export default function Home() {
   const listaExibida = tabelaPrevia || tabela;
   const gruposUnicos = Array.from(new Set(listaExibida.map((r) => r.grupo)));
   const isMataMata = compSelecionada.startsWith("Copa Nacional") || compSelecionada === "Copa do Brasil";
+
 
   return (
     <div className="space-y-3 text-xs">
