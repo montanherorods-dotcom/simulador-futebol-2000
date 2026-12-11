@@ -137,38 +137,61 @@ export default function Home() {
     const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
     const semestre = dataAtual <= 27 ? 1 : 2;
 
-    const [resFila, resParalelos] = await Promise.all([
-      supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).order("data_origem"),
+       const minDataSem = semestre === 1 ? 1 : 28;
+    const maxDataSem = semestre === 1 ? 27 : 54;
+
+    const [resFila, resParalelos, resClubesA] = await Promise.all([
+      supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).gte("data_origem", minDataSem).lte("data_origem", maxDataSem).order("data_origem"),
       supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").in("clube_id", idsClubes).eq("ano", 2000).eq("semestre", semestre),
+      supabase.from("clubes").select("id").lte("ranking_nacional", 20),
     ]);
 
+    const idsSerieA = new Set((resClubesA.data || []).map((c: any) => c.id));
     const filaPorClube: Record<number, any[]> = {};
     (resFila.data || []).forEach((item) => {
+      if (!idsSerieA.has(item.clube_id)) return;
       if (!filaPorClube[item.clube_id]) filaPorClube[item.clube_id] = [];
       filaPorClube[item.clube_id].push(item);
     });
 
+    const puxarCartaJanela = (clubeId: number, mandoDesejado: "CASA" | "FORA") => {
+      if (!idsSerieA.has(clubeId)) return null;
+      const fila = filaPorClube[clubeId] || [];
+      if (fila.length === 0) return null;
+      const idx = fila.slice(0, 3).findIndex((c) => c.mando === mandoDesejado || c.mando === "NEUTRO");
+      return idx >= 0 ? fila.splice(idx, 1)[0] : fila.shift();
+    };
+
     const resolver = (raw: string, clubeId: number) => {
       if (!raw) return [];
-      return raw.split(",").map((n) => n.trim()).filter(Boolean).map((nome70) => {
-        const m = (resParalelos.data || []).find((pr: any) => pr.clube_id === clubeId && pr.nome_paralelo_70.toLowerCase() === nome70.toLowerCase());
-        return m && m.atletas ? { atleta_id: m.atleta_id, nome_exibicao: (m.atletas as any).nome, tipo: "AZUL" } : { atleta_id: null, nome_exibicao: nome70, tipo: "VERMELHO" };
-      });
+      const partes = raw.replace(/\s+e\s+/gi, ",").split(",").map((n) => n.trim()).filter(Boolean);
+      const saida: any[] = [];
+      for (const item of partes) {
+        if (/\(contra\)/i.test(item)) {
+          saida.push({ atleta_id: null, nome_exibicao: "(contra)", tipo: "AMARELO" });
+          continue;
+        }
+        const matchQtd = item.match(/^(.*?)\s*\((\d+)\)$/);
+        const nomeBase = matchQtd ? matchQtd[1].trim() : item;
+        const qtd = matchQtd ? Number(matchQtd[2]) : 1;
+        const m = (resParalelos.data || []).find((pr: any) => pr.clube_id === clubeId && pr.nome_paralelo_70.toLowerCase() === nomeBase.toLowerCase());
+        const obj = m && m.atletas
+          ? { atleta_id: m.atleta_id, nome_exibicao: (m.atletas as any).nome, tipo: "AZUL" }
+          : { atleta_id: null, nome_exibicao: nomeBase, tipo: "VERMELHO" };
+        for (let k = 0; k < qtd; k++) saida.push(obj);
+      }
+      return saida;
     };
 
     const novaLista = [...partidas];
     for (const p of novaLista) {
       if (p.gols_m_edit === "") {
-        const fM = filaPorClube[p.mandante_id] || [];
-        const idxM = fM.slice(0, 3).findIndex((c) => c.mando === "CASA");
-        const cartaM = idxM >= 0 ? fM.splice(idxM, 1)[0] : fM.shift();
+        const cartaM = puxarCartaJanela(p.mandante_id, "CASA");
         if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
         else { p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "CASA"); }
       }
       if (p.gols_v_edit === "") {
-        const fV = filaPorClube[p.visitante_id] || [];
-        const idxV = fV.slice(0, 3).findIndex((c) => c.mando === "FORA");
-        const cartaV = idxV >= 0 ? fV.splice(idxV, 1)[0] : fV.shift();
+        const cartaV = puxarCartaJanela(p.visitante_id, "FORA");
         if (cartaV) { p.gols_v_edit = cartaV.gols_feitos; p.excel_visitante_id = cartaV.id; p.arts_v = resolver(cartaV.autores_gols_raw, p.visitante_id); }
         else { p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "FORA"); }
       }
@@ -220,7 +243,17 @@ export default function Home() {
       derrotas: r.derrotas, gols_pro: r.gols_pro, gols_contra: r.gols_contra, posicao_anterior: r.pos_antes,
     }));
 
-    await Promise.all([supabase.from("partidas").upsert(updatesPartidas), supabase.from("classificacoes").upsert(updatesClassif)]);
+    const cartasConsumidas = partidasSalvas
+      .flatMap((p) => [p.excel_mandante_id, p.excel_visitante_id])
+      .filter(Boolean);
+
+    await Promise.all([
+      supabase.from("partidas").upsert(updatesPartidas),
+      supabase.from("classificacoes").upsert(updatesClassif),
+      cartasConsumidas.length > 0
+        ? supabase.from("fila_excel_70").update({ consumido: true }).in("id", cartasConsumidas)
+        : Promise.resolve(),
+    ]);
   }
   function corPosicao(pos: number, total: number, grupo: string) {
     if (compSelecionada.includes("Série A") || compSelecionada.includes("Série B")) {
@@ -347,11 +380,31 @@ export default function Home() {
                     <input type="number" value={p.gols_v_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_v_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
                     <a href={`/clubes/${p.visitante_id}`} className="font-bold text-left flex-1 hover:text-[#ffd700] underline">{p.visitante?.nome}</a>
                   </div>
+                  {(p.arts_m?.length > 0 || p.arts_v?.length > 0) && (
+                    <div className="grid grid-cols-2 gap-2 text-[10px] pt-1 border-t border-[#003366]">
+                      <div className="text-right space-x-1">
+                        {(p.arts_m || []).map((a: any, k: number) => (
+                          <span key={k} className={a.tipo === "AMARELO" ? "text-[#ffd700] font-bold" : a.tipo === "AZUL" ? "text-[#60a5fa]" : "text-[#f87171]"}>
+                            ⚽ {a.nome_exibicao}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="text-left space-x-1">
+                        {(p.arts_v || []).map((a: any, k: number) => (
+                          <span key={k} className={a.tipo === "AMARELO" ? "text-[#ffd700] font-bold" : a.tipo === "AZUL" ? "text-[#60a5fa]" : "text-[#f87171]"}>
+                            ⚽ {a.nome_exibicao}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center pt-1 border-t border-[#003366] text-[10px]">
                     <div className="flex gap-1">
                       <button onClick={() => abrirTrocaCarta(p.mandante_id)} className="bg-[#004d00] px-1.5 py-0.5 text-[#90ee90]">🃏 Carta {p.mandante?.nome.slice(0, 3)}</button>
                       <button onClick={() => abrirTrocaCarta(p.visitante_id)} className="bg-[#004d00] px-1.5 py-0.5 text-[#90ee90]">🃏 Carta {p.visitante?.nome.slice(0, 3)}</button>
                     </div>
+                    <a href={`/sumula/${p.id}`} className="bg-[#ffd700] text-black font-bold px-2 py-0.5">📋 Súmula</a>
+                  </div>
                     <a href={`/sumula/${p.id}`} className="bg-[#ffd700] text-black font-bold px-2 py-0.5">📋 Súmula</a>
                   </div>
                 </div>
