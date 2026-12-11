@@ -38,9 +38,15 @@ export default function Home() {
 
   async function carregarCompeticao() {
     setTabelaPrevia(null);
-    const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", compSelecionada).limit(1);
+        const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", compSelecionada).limit(1);
     const comp = comps?.[0];
-    if (!comp) return;
+    if (!comp) {
+      setEdicaoId(null);
+      setTabela([]);
+      setPartidas([]);
+      setTodosJogosEdicao([]);
+      return;
+    }
 
     const { data: eds } = await supabase.from("edicoes_competicao").select("id").eq("competicao_id", comp.id).eq("ano", 2000).limit(1);
     const ed = eds?.[0];
