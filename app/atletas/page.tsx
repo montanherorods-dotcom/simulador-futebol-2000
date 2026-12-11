@@ -20,7 +20,6 @@ export default function BancoAtletasPage() {
   const [anoFiltro, setAnoFiltro] = useState(2000);
   const [semestreFiltro, setSemestreFiltro] = useState<1 | 2>(1);
 
-  // Cadastro Manual / Revisão Individual oGol
   const [nome, setNome] = useState("");
   const [anoNasc, setAnoNasc] = useState(1978);
   const [nacionalidade, setNacionalidade] = useState("BRA");
@@ -29,17 +28,20 @@ export default function BancoAtletasPage() {
   const [carreiraEdit, setCarreiraEdit] = useState<PassagemEdit[]>([]);
   const [avisosOgol, setAvisosOgol] = useState<string[]>([]);
 
-  // Importação oGol (Individual ou Elenco em Bloco)
   const [urlOgol, setUrlOgol] = useState("");
   const [carregandoOgol, setCarregandoOgol] = useState(false);
   const [loteElenco, setLoteElenco] = useState<any[]>([]);
   const [clubeLoteId, setClubeLoteId] = useState<number>(0);
   const [anoLote, setAnoLote] = useState<number>(2000);
 
-  // Modal de Edição Completa de Atleta já cadastrado
   const [editandoAtleta, setEditandoAtleta] = useState<any | null>(null);
+  const [deParaClubes, setDeParaClubes] = useState<Record<string, number>>({});
+  const [deOrigemNome, setDeOrigemNome] = useState("");
+  const [paraDestinoId, setParaDestinoId] = useState<number>(0);
 
   useEffect(() => {
+    const salvo = localStorage.getItem("de_para_clubes_ogol");
+    if (salvo) setDeParaClubes(JSON.parse(salvo));
     supabase.from("clubes").select("id, nome").order("nome").then(({ data }) => {
       if (data) setClubes(data);
     });
@@ -64,11 +66,23 @@ export default function BancoAtletasPage() {
 
   function resolverClubeId(nomeRaw: string): { id: number; nome: string } {
     const limpo = nomeRaw.toLowerCase().trim();
+    if (deParaClubes[limpo]) {
+      const alvo = clubes.find((c) => c.id === deParaClubes[limpo]);
+      if (alvo) return { id: alvo.id, nome: alvo.nome };
+    }
     const exato = clubes.find((c) => c.nome.toLowerCase().trim() === limpo);
     if (exato) return { id: exato.id, nome: exato.nome };
     const parcial = clubes.find((c) => c.nome.toLowerCase().includes(limpo) || limpo.includes(c.nome.toLowerCase()));
     if (parcial) return { id: parcial.id, nome: parcial.nome };
     return { id: clubes[0]?.id || 0, nome: nomeRaw };
+  }
+
+  function salvarRegraDePara() {
+    if (!deOrigemNome.trim() || !paraDestinoId) return;
+    const atualizado = { ...deParaClubes, [deOrigemNome.toLowerCase().trim()]: paraDestinoId };
+    setDeParaClubes(atualizado);
+    localStorage.setItem("de_para_clubes_ogol", JSON.stringify(atualizado));
+    setDeOrigemNome("");
   }
   async function importarDaUrlOgol(urlCustom?: string) {
     const alvo = (urlCustom || urlOgol).trim();
@@ -98,7 +112,6 @@ export default function BancoAtletasPage() {
         setPosPrincipal(at.posicao_principal);
         setPosDetalhada(at.posicoes_detalhadas?.texto || "M C");
 
-        // Agrupa por ano (+30y) e aplica regra de no máximo 2 clubes/ano (1 por semestre)
         const porAno: Record<number, { clube: string; jogos: number; obs: string }[]> = {};
         for (const h of at.historicoBruto || []) {
           const anoSim = h.anoReal + 30;
@@ -295,7 +308,6 @@ export default function BancoAtletasPage() {
 
   return (
     <div className="space-y-3 text-xs">
-      {/* IMPORTADOR OGOL (INDIVIDUAL OU ELENCO EM BLOCO) */}
       <div className="elifoot-box p-3 space-y-2">
         <h2 className="text-[#ffd700] font-bold border-b border-[#5c9ead] pb-1">
           🌐 IMPORTAR DO OGOL (ATLETA INDIVIDUAL OU ELENCO EM BLOCO • CONVERSÃO +30 ANOS)
@@ -311,6 +323,43 @@ export default function BancoAtletasPage() {
           <button type="button" onClick={() => importarDaUrlOgol()} disabled={carregandoOgol} className="elifoot-btn">
             {carregandoOgol ? "Lendo oGol..." : "📥 Extrair Dados do oGol"}
           </button>
+        </div>
+
+        <div className="bg-[#001a33] p-2 border border-[#004488] flex flex-wrap items-center gap-2">
+          <span className="text-[#90ee90] font-bold">🔀 De-Para Automático:</span>
+          <input
+            type="text"
+            placeholder="Nome no oGol (ex: América-RJ)"
+            value={deOrigemNome}
+            onChange={(e) => setDeOrigemNome(e.target.value)}
+            className="bg-white text-black px-2 py-0.5"
+          />
+          <span>→</span>
+          <select value={paraDestinoId} onChange={(e) => setParaDestinoId(Number(e.target.value))} className="bg-white text-black px-2 py-0.5 font-bold">
+            <option value={0}>-- Clube no Jogo (ex: São Caetano) --</option>
+            {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+          <button type="button" onClick={salvarRegraDePara} className="bg-[#004d00] text-[#90ee90] px-2 py-0.5 font-bold">+ Salvar Regra</button>
+          {Object.entries(deParaClubes).map(([orig, destId]) => {
+            const dest = clubes.find((c) => c.id === destId);
+            return (
+              <span key={orig} className="bg-[#003366] text-[#ffd700] px-2 py-0.5 flex items-center gap-1">
+                {orig} → {dest?.nome}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const copia = { ...deParaClubes };
+                    delete copia[orig];
+                    setDeParaClubes(copia);
+                    localStorage.setItem("de_para_clubes_ogol", JSON.stringify(copia));
+                  }}
+                  className="text-[#ff8080] font-bold ml-1"
+                >
+                  ✕
+                </button>
+              </span>
+            );
+          })}
         </div>
 
         {loteElenco.length > 0 && (
@@ -352,7 +401,6 @@ export default function BancoAtletasPage() {
         )}
       </div>
 
-      {/* FORMULÁRIO DO ATLETA + LINHA DO TEMPO SEMESTRAL EDITÁVEL */}
       <form onSubmit={cadastrarAtleta} className="elifoot-box p-3 space-y-2">
         <h2 className="text-[#ffd700] font-bold border-b border-[#5c9ead] pb-1">
           ➕ FICHA DO ATLETA (BASE ANOS 70 = VERMELHO ATÉ CONVERSÃO)
@@ -403,7 +451,7 @@ export default function BancoAtletasPage() {
                 {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </select>
               <input type="number" placeholder="Nº" value={p.numero_camisa} onChange={(e) => { const l = [...carreiraEdit]; l[idx].numero_camisa = e.target.value === "" ? "" : Number(e.target.value); setCarreiraEdit(l); }} className="bg-white text-black px-2 py-0.5 w-14 text-center" />
-              <button type="button" onClick={() => setCarreiraEdit(inverterSemestresAno(carreiraEdit, p.ano))} className="bg-[#003366] text-[#ffd700] px-2 py-0.5" title="Inverter S1 e S2 deste ano">⇄ Inverter</button>
+              <button type="button" onClick={() => setCarreiraEdit(inverterSemestresAno(carreiraEdit, p.ano))} className="bg-[#003366] text-[#ffd700] px-2 py-0.5">⇄ Inverter</button>
               <button type="button" onClick={() => setCarreiraEdit(carreiraEdit.filter((_, i) => i !== idx))} className="bg-[#7f1d1d] text-white px-2 py-0.5">✕</button>
             </div>
           ))}
@@ -411,7 +459,6 @@ export default function BancoAtletasPage() {
 
         <button type="submit" className="elifoot-btn">💾 Salvar Atleta e Carreira</button>
       </form>
-      {/* MODAL DE EDIÇÃO DE ATLETA EXISTENTE */}
       {editandoAtleta && (
         <div className="elifoot-box p-3 border-2 border-[#ffd700] space-y-2">
           <div className="flex justify-between items-center">
@@ -451,12 +498,9 @@ export default function BancoAtletasPage() {
         </div>
       )}
 
-      {/* LISTAGEM COM SELETOR DE ANO/SEMESTRE E COR VERMELHO (BASE 70s) / AZUL (CONVERTIDO) */}
       <div className="elifoot-box p-3 space-y-2">
         <div className="flex flex-wrap justify-between items-center gap-2 border-b border-[#5c9ead] pb-2">
-          <h2 className="text-[#ffd700] font-bold">
-            📋 BANCO GERAL DE ATLETAS ({filtrados.length})
-          </h2>
+          <h2 className="text-[#ffd700] font-bold">📋 BANCO GERAL DE ATLETAS ({filtrados.length})</h2>
           <div className="flex flex-wrap gap-2">
             <input type="number" value={anoFiltro} onChange={(e) => setAnoFiltro(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-20 font-bold" />
             <select value={semestreFiltro} onChange={(e) => setSemestreFiltro(Number(e.target.value) as 1 | 2)} className="bg-white text-black px-2 py-1 font-bold">
