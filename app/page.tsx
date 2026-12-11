@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { buscarCartaExcel, gerarCalendarioInicial2000, resolverArtilheiros, simularGols } from "../lib/motorRodada";
+import { gerarCalendarioInicial2000, simularGols } from "../lib/motorRodada";
 
 export default function Home() {
   const [dataAtual, setDataAtual] = useState<number>(28);
@@ -12,23 +12,15 @@ export default function Home() {
   const [tabelaPrevia, setTabelaPrevia] = useState<any[] | null>(null);
   const [partidas, setPartidas] = useState<any[]>([]);
   const [cartasDisponiveis, setCartasDisponiveis] = useState<Record<number, any[]>>({});
-  const [clubeFicha, setClubeFicha] = useState<any | null>(null);
-  const [novaForca, setNovaForca] = useState<number>(50);
   const [processando, setProcessando] = useState(false);
 
   useEffect(() => {
     carregarCompeticao();
   }, [subBrasil, dataAtual]);
 
-    async function carregarCompeticao() {
+  async function carregarCompeticao() {
     setTabelaPrevia(null);
-    const { data: comps, error: errC } = await supabase
-      .from("competicoes")
-      .select("id")
-      .eq("nome", subBrasil)
-      .limit(1);
-
-    if (errC) return alert("Erro Supabase: " + errC.message);
+    const { data: comps } = await supabase.from("competicoes").select("id").eq("nome", subBrasil).limit(1);
     const comp = comps?.[0];
     if (!comp) return;
 
@@ -49,24 +41,14 @@ export default function Home() {
 
     setEdicaoId(ed.id);
 
-    const { data: classif } = await supabase
-      .from("classificacoes")
-      .select("*, clubes(id, nome, sigla, forca_atual, ranking_nacional, regioes(sigla))")
-      .eq("edicao_id", ed.id);
+    const [resClassif, resJogos] = await Promise.all([
+      supabase.from("classificacoes").select("*, clubes(id, nome, sigla, forca_atual, ranking_nacional)").eq("edicao_id", ed.id),
+      supabase.from("partidas").select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)").eq("edicao_id", ed.id).eq("data_calendario", dataAtual).order("id"),
+    ]);
 
-    if (classif) {
-      setTabela(ordenarTabela(classif));
-    }
-
-    const { data: jogos } = await supabase
-      .from("partidas")
-      .select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)")
-      .eq("edicao_id", ed.id)
-      .eq("data_calendario", dataAtual)
-      .order("id");
-
-    if (jogos) {
-      setPartidas(jogos.map((j) => ({ ...j, gols_m_edit: j.gols_mandante ?? "", gols_v_edit: j.gols_visitante ?? "", artilheiros: [] })));
+    if (resClassif.data) setTabela(ordenarTabela(resClassif.data));
+    if (resJogos.data) {
+      setPartidas(resJogos.data.map((j) => ({ ...j, gols_m_edit: j.gols_mandante ?? "", gols_v_edit: j.gols_visitante ?? "" })));
     }
   }
 
@@ -86,63 +68,82 @@ export default function Home() {
     await gerarCalendarioInicial2000();
     await carregarCompeticao();
     setProcessando(false);
-    alert("✅ Calendário 2000 (Séries A e B) gerado!");
   }
 
   async function abrirTrocaCarta(clubeId: number) {
-    const { data } = await supabase
-      .from("fila_excel_70")
-      .select("*")
-      .eq("clube_id", clubeId)
-      .eq("consumido", false)
-      .order("data_origem")
-      .limit(10);
+    const { data } = await supabase.from("fila_excel_70").select("*").eq("clube_id", clubeId).eq("consumido", false).order("data_origem").limit(10);
     setCartasDisponiveis((prev) => ({ ...prev, [clubeId]: data || [] }));
   }
 
-  async function aplicarCartaManual(partidaIdx: number, lado: "M" | "V", carta: any) {
+  function aplicarCartaManual(partidaIdx: number, lado: "M" | "V", carta: any) {
     const novaLista = [...partidas];
     const p = novaLista[partidaIdx];
-    const arts = await resolverArtilheiros(carta.autores_gols_raw, carta.clube_id, 2000, p.semestre);
+    const nomes = (carta.autores_gols_raw || "").split(",").map((n: string) => n.trim()).filter(Boolean);
     if (lado === "M") {
       p.gols_m_edit = carta.gols_feitos;
       p.excel_mandante_id = carta.id;
-      p.arts_m = arts;
+      p.arts_m = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" }));
     } else {
       p.gols_v_edit = carta.gols_feitos;
       p.excel_visitante_id = carta.id;
-      p.arts_v = arts;
+      p.arts_v = nomes.map((n: string) => ({ nome_exibicao: n, tipo: "VERMELHO" }));
     }
     setPartidas(novaLista);
   }
+
+  // Cálculo instantâneo em lote (1 única consulta ao banco para toda a rodada!)
   async function calcularPreviaRodada() {
     setProcessando(true);
-    const novaLista = [...partidas];
+    const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
+    const semestre = dataAtual <= 27 ? 1 : 2;
 
+    const [resFila, resParalelos] = await Promise.all([
+      supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).order("data_origem"),
+      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").in("clube_id", idsClubes).eq("ano", 2000).eq("semestre", semestre),
+    ]);
+
+    const filaPorClube: Record<number, any[]> = {};
+    (resFila.data || []).forEach((item) => {
+      if (!filaPorClube[item.clube_id]) filaPorClube[item.clube_id] = [];
+      filaPorClube[item.clube_id].push(item);
+    });
+
+    const resolver = (raw: string, clubeId: number) => {
+      if (!raw) return [];
+      return raw.split(",").map((n) => n.trim()).filter(Boolean).map((nome70) => {
+        const m = (resParalelos.data || []).find((pr: any) => pr.clube_id === clubeId && pr.nome_paralelo_70.toLowerCase() === nome70.toLowerCase());
+        return m && m.atletas ? { atleta_id: m.atleta_id, nome_exibicao: (m.atletas as any).nome, tipo: "AZUL" } : { atleta_id: null, nome_exibicao: nome70, tipo: "VERMELHO" };
+      });
+    };
+
+    const novaLista = [...partidas];
     for (const p of novaLista) {
       if (p.gols_m_edit === "") {
-        const cartaM = await buscarCartaExcel(p.mandante_id, 2000, "CASA");
+        const fM = filaPorClube[p.mandante_id] || [];
+        const idxM = fM.slice(0, 3).findIndex((c) => c.mando === "CASA");
+        const cartaM = idxM >= 0 ? fM.splice(idxM, 1)[0] : fM.shift();
         if (cartaM) {
           p.gols_m_edit = cartaM.gols_feitos;
           p.excel_mandante_id = cartaM.id;
-          p.arts_m = await resolverArtilheiros(cartaM.autores_gols_raw, p.mandante_id, 2000, p.semestre);
+          p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id);
         } else {
           p.gols_m_edit = simularGols(p.mandante.forca_atual, p.visitante.forca_atual, "CASA");
         }
       }
       if (p.gols_v_edit === "") {
-        const cartaV = await buscarCartaExcel(p.visitante_id, 2000, "FORA");
+        const fV = filaPorClube[p.visitante_id] || [];
+        const idxV = fV.slice(0, 3).findIndex((c) => c.mando === "FORA");
+        const cartaV = idxV >= 0 ? fV.splice(idxV, 1)[0] : fV.shift();
         if (cartaV) {
           p.gols_v_edit = cartaV.gols_feitos;
           p.excel_visitante_id = cartaV.id;
-          p.arts_v = await resolverArtilheiros(cartaV.autores_gols_raw, p.visitante_id, 2000, p.semestre);
+          p.arts_v = resolver(cartaV.autores_gols_raw, p.visitante_id);
         } else {
           p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, "FORA");
         }
       }
     }
     setPartidas(novaLista);
-
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
     for (const p of novaLista) {
       const gm = Number(p.gols_m_edit);
@@ -166,45 +167,35 @@ export default function Home() {
     if (!tabelaPrevia) return alert("Clique em 'Calcular Prévia' antes de confirmar!");
     setProcessando(true);
 
-    for (const p of partidas) {
-      const gm = Number(p.gols_m_edit);
-      const gv = Number(p.gols_v_edit);
-      await supabase.from("partidas").update({
-        gols_mandante: gm, gols_visitante: gv, status: "CONFIRMADA",
-        excel_mandante_id: p.excel_mandante_id || null,
-        excel_visitante_id: p.excel_visitante_id || null,
-      }).eq("id", p.id);
+    const updatesPartidas = partidas.map((p) => ({
+      id: p.id, edicao_id: p.edicao_id, data_calendario: p.data_calendario, semestre: p.semestre,
+      rodada_fase: p.rodada_fase, mandante_id: p.mandante_id, visitante_id: p.visitante_id,
+      gols_mandante: Number(p.gols_m_edit), gols_visitante: Number(p.gols_v_edit), status: "CONFIRMADA",
+      excel_mandante_id: p.excel_mandante_id || null, excel_visitante_id: p.excel_visitante_id || null,
+    }));
 
-      if (p.excel_mandante_id) await supabase.from("fila_excel_70").update({ consumido: true, partida_consumida_id: p.id }).eq("id", p.excel_mandante_id);
-      if (p.excel_visitante_id) await supabase.from("fila_excel_70").update({ consumido: true, partida_consumida_id: p.id }).eq("id", p.excel_visitante_id);
+    const updatesClassif = tabelaPrevia.map((r) => ({
+      id: r.id, edicao_id: r.edicao_id, clube_id: r.clube_id, grupo: r.grupo,
+      pontos: r.pontos, jogos: r.jogos, vitorias: r.vitorias, empates: r.empates,
+      derrotas: r.derrotas, gols_pro: r.gols_pro, gols_contra: r.gols_contra, posicao_anterior: r.pos_antes,
+    }));
 
-      const todosGols = [
-        ...(p.arts_m || []).map((a: any) => ({ partida_id: p.id, clube_id: p.mandante_id, atleta_id: a.atleta_id, nome_original_70: a.tipo === "VERMELHO" ? a.nome_exibicao : null })),
-        ...(p.arts_v || []).map((a: any) => ({ partida_id: p.id, clube_id: p.visitante_id, atleta_id: a.atleta_id, nome_original_70: a.tipo === "VERMELHO" ? a.nome_exibicao : null })),
-      ];
-      if (todosGols.length > 0) await supabase.from("gols_partida").insert(todosGols);
-    }
+    const excelUsados = partidas.flatMap((p) => [p.excel_mandante_id, p.excel_visitante_id]).filter(Boolean);
+    const todosGols = partidas.flatMap((p) => [
+      ...(p.arts_m || []).map((a: any) => ({ partida_id: p.id, clube_id: p.mandante_id, atleta_id: a.atleta_id, nome_original_70: a.tipo === "VERMELHO" ? a.nome_exibicao : null })),
+      ...(p.arts_v || []).map((a: any) => ({ partida_id: p.id, clube_id: p.visitante_id, atleta_id: a.atleta_id, nome_original_70: a.tipo === "VERMELHO" ? a.nome_exibicao : null })),
+    ]);
 
-    for (let i = 0; i < tabelaPrevia.length; i++) {
-      const r = tabelaPrevia[i];
-      await supabase.from("classificacoes").update({
-        pontos: r.pontos, jogos: r.jogos, vitorias: r.vitorias, empates: r.empates,
-        derrotas: r.derrotas, gols_pro: r.gols_pro, gols_contra: r.gols_contra,
-        posicao_anterior: r.pos_antes,
-      }).eq("id", r.id);
-    }
+    await Promise.all([
+      supabase.from("partidas").upsert(updatesPartidas),
+      supabase.from("classificacoes").upsert(updatesClassif),
+      excelUsados.length > 0 ? supabase.from("fila_excel_70").update({ consumido: true }).in("id", excelUsados) : Promise.resolve(),
+      todosGols.length > 0 ? supabase.from("gols_partida").insert(todosGols) : Promise.resolve(),
+    ]);
 
     setProcessando(false);
-    alert("✅ Rodada confirmada e salva no banco!");
     if (dataAtual < 54) setDataAtual(dataAtual + 1);
     else carregarCompeticao();
-  }
-
-  async function salvarForca() {
-    if (!clubeFicha) return;
-    await supabase.from("clubes").update({ forca_atual: novaForca }).eq("id", clubeFicha.id);
-    setClubeFicha({ ...clubeFicha, forca_atual: novaForca });
-    carregarCompeticao();
   }
 
   const listaExibida = tabelaPrevia || tabela;
@@ -235,7 +226,7 @@ export default function Home() {
             <h2 className="text-[#ffd700] font-bold">JOGOS DA DATA {dataAtual}</h2>
             <div className="flex gap-1">
               <button onClick={calcularPreviaRodada} disabled={processando || partidas.length === 0} className="elifoot-btn">
-                Calcular Prévia
+                {processando ? "..." : "Calcular Prévia"}
               </button>
               <button onClick={confirmarRodada} disabled={processando || !tabelaPrevia} className="elifoot-btn">
                 Confirmar
@@ -244,21 +235,21 @@ export default function Home() {
           </div>
 
           {partidas.length === 0 ? (
-            <p className="text-gray-300 py-4">Nenhum jogo agendado nesta data (Séries A/B iniciam na Data 28).</p>
+            <p className="text-gray-300 py-4">Nenhum jogo agendado nesta data.</p>
           ) : (
             <div className="space-y-2">
               {partidas.map((p, idx) => (
                 <div key={p.id} className="bg-[#001a33] p-2 border border-[#004488] space-y-1">
                   <div className="flex items-center justify-between gap-1">
-                    <button onClick={() => { setClubeFicha(p.mandante); setNovaForca(p.mandante.forca_atual); }} className="font-bold text-right flex-1 hover:text-[#ffd700]">
+                    <a href={`/clubes/${p.mandante_id}`} className="font-bold text-right flex-1 hover:text-[#ffd700] underline">
                       {p.mandante?.nome}
-                    </button>
+                    </a>
                     <input type="number" value={p.gols_m_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_m_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
                     <span className="text-[#ffd700] font-bold">x</span>
                     <input type="number" value={p.gols_v_edit} onChange={(e) => { const l = [...partidas]; l[idx].gols_v_edit = e.target.value; setPartidas(l); }} className="bg-white text-black font-bold w-10 text-center py-0.5" />
-                    <button onClick={() => { setClubeFicha(p.visitante); setNovaForca(p.visitante.forca_atual); }} className="font-bold text-left flex-1 hover:text-[#ffd700]">
+                    <a href={`/clubes/${p.visitante_id}`} className="font-bold text-left flex-1 hover:text-[#ffd700] underline">
                       {p.visitante?.nome}
-                    </button>
+                    </a>
                   </div>
 
                   {((p.arts_m && p.arts_m.length > 0) || (p.arts_v && p.arts_v.length > 0)) && (
@@ -297,13 +288,6 @@ export default function Home() {
         <div className="lg:col-span-7 elifoot-box p-3 space-y-2">
           <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
             <h2 className="text-[#ffd700] font-bold uppercase">{subBrasil} {tabelaPrevia ? "(PRÉVIA)" : ""}</h2>
-            {clubeFicha && (
-              <div className="flex items-center gap-1 bg-[#001a33] px-2 py-0.5 border border-[#ffd700]">
-                <span className="text-[#ffd700] font-bold">{clubeFicha.nome} (Força):</span>
-                <input type="number" value={novaForca} onChange={(e) => setNovaForca(Number(e.target.value))} className="bg-white text-black w-12 text-center font-bold" />
-                <button onClick={salvarForca} className="elifoot-btn py-0 px-2">OK</button>
-              </div>
-            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -337,9 +321,9 @@ export default function Home() {
                         {diff === 0 && <span className="text-gray-400">=</span>}
                       </td>
                       <td className="p-1 font-bold">
-                        <button onClick={() => { setClubeFicha(r.clubes); setNovaForca(r.clubes.forca_atual); }} className="hover:text-[#ffd700] underline">
+                        <a href={`/clubes/${r.clube_id}`} className="hover:text-[#ffd700] underline">
                           {r.clubes?.nome}
-                        </button>
+                        </a>
                       </td>
                       <td className="p-1 text-center font-bold text-[#ffd700]">{r.pontos}</td>
                       <td className="p-1 text-center">{r.jogos}</td>
