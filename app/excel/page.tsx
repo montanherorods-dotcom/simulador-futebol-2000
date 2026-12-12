@@ -4,6 +4,24 @@ import { useState } from "react";
 import * as XLSX from "xlsx";
 import { supabase } from "../../lib/supabase";
 
+const GRANDES_70 = [
+  "Santos", "Corinthians", "Fluminense", "Vasco da Gama",
+  "Flamengo", "Botafogo", "Palmeiras", "São Paulo", "Portuguesa",
+  "Grêmio", "Internacional", "Cruzeiro", "Atlético Mineiro"
+];
+
+const ALIASES_PLANILHA: Record<string, string> = {
+  "atlético mg": "atlético mineiro",
+  "atletico mg": "atlético mineiro",
+  "atlético-mg": "atlético mineiro",
+  "atlético pr": "athletico paranaense",
+  "atletico pr": "athletico paranaense",
+  "atlético-pr": "athletico paranaense",
+  "athletico-pr": "athletico paranaense",
+  "vasco": "vasco da gama",
+  "sport recife": "sport",
+};
+
 function normalizarMando(raw: string): "CASA" | "FORA" | "NEUTRO" {
   const v = String(raw || "").trim().toUpperCase();
   if (v === "C" || v === "CASA") return "CASA";
@@ -27,66 +45,73 @@ export default function ImportarExcelPage() {
       const wsname = wb.SheetNames[0];
       const ws = wb.Sheets[wsname];
       const data: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
-      const validas = data.filter((l) => l && l[4] && l[5] !== undefined && !isNaN(Number(l[5])));
+
+      // Formato da planilha: [0]=Nº (1..54), [1]=Semestre, [2]=Mando (C/F/N), [3]=Clube, [4]=Gols, [5]="x", [6]=Autores
+      const validas = data.filter((l) => {
+        if (!l || l.length < 5) return false;
+        const num = Number(l[0]);
+        return !isNaN(num) && num >= 1 && num <= 54 && Boolean(String(l[3] || "").trim()) && !isNaN(Number(l[4]));
+      });
+
       setLinhas(validas);
-      setStatusMsg(`${validas.length} jogos lidos da planilha.`);
+      setStatusMsg(`${validas.length} cartas lidas da planilha (Datas 1 a 54).`);
     };
     reader.readAsBinaryString(file);
   }
+
   async function salvarNoBanco() {
     if (linhas.length === 0) return;
-    setStatusMsg("Validando clubes da Série A e gravando na fila...");
+    setStatusMsg("Validando clubes (Série A + 13 Grandes) e gravando na fila...");
 
-    const { data: clubes } = await supabase
-      .from("clubes")
-      .select("id, nome, ranking_nacional");
+    const { data: clubes } = await supabase.from("clubes").select("id, nome, ranking_nacional");
+    const mapaClubes = new Map((clubes || []).map((c) => [c.nome.toLowerCase().trim(), c]));
 
-    const mapaClubes = new Map(
-      (clubes || []).map((c) => [c.nome.toLowerCase().trim(), c])
-    );
-
-    // Conta a sequência de cartas por clube para travar 1–27 (1º Sem) e 28–54 (2º Sem)
-    const contadorPorClube: Record<number, number> = {};
     const registros: any[] = [];
-    let ignoradosNaoSerieA = 0;
+    const clubesIgnorados = new Set<string>();
+    const clubesImportados = new Set<string>();
 
     for (const l of linhas) {
-      const nomeClube = String(l[4] || "").trim();
-      const clube = mapaClubes.get(nomeClube.toLowerCase());
-      if (!clube || (clube.ranking_nacional ?? 999) > 20) {
-        ignoradosNaoSerieA++;
+      const nomeRaw = String(l[3] || "").trim();
+      const chaveBusca = ALIASES_PLANILHA[nomeRaw.toLowerCase()] || nomeRaw.toLowerCase();
+      const clube = mapaClubes.get(chaveBusca);
+
+      const elegivel = clube && ((clube.ranking_nacional ?? 999) <= 20 || GRANDES_70.includes(clube.nome));
+      if (!elegivel) {
+        clubesIgnorados.add(nomeRaw);
         continue;
       }
 
-      contadorPorClube[clube.id] = (contadorPorClube[clube.id] || 0) + 1;
-      const ordemCarta = contadorPorClube[clube.id];
-      if (ordemCarta > 54) continue;
+      const ordemCarta = Number(l[0]); // 1..27 = 1º Semestre | 28..54 = 2º Semestre
+      clubesImportados.add(clube.nome);
 
       registros.push({
         ano_simulacao: anoDestino,
-        data_origem: ordemCarta, // 1..27 = 1º Semestre | 28..54 = 2º Semestre
-        rodada_fase: String(l[1] || `Jogo ${ordemCarta}`),
-        competicao_nome: String(l[2] || ""),
-        mando: normalizarMando(l[3]),
+        data_origem: ordemCarta,
+        rodada_fase: String(l[1] || (ordemCarta <= 27 ? "1º Semestre" : "2º Semestre")),
+        competicao_nome: "Planilha 70s",
+        mando: normalizarMando(l[2]),
         clube_id: clube.id,
-        gols_feitos: Number(l[5] || 0),
-        autores_gols_raw: String(l[6] || ""),
+        gols_feitos: Number(l[4] || 0),
+        autores_gols_raw: String(l[6] || "").trim(),
         consumido: false,
       });
     }
 
     if (registros.length === 0) {
-      setStatusMsg("⚠️ Nenhum jogo de clube da Série A encontrado na planilha.");
+      setStatusMsg("⚠️ Nenhuma carta elegível encontrada na planilha.");
       return;
     }
+
+    // Limpa fila anterior não consumida deste ano para evitar duplicar ao reimportar
+    await supabase.from("fila_excel_70").delete().eq("ano_simulacao", anoDestino).eq("consumido", false);
 
     const { error } = await supabase.from("fila_excel_70").insert(registros);
     if (error) {
       setStatusMsg(`Erro ao salvar: ${error.message}`);
     } else {
       setStatusMsg(
-        `✅ ${registros.length} cartas importadas para clubes da Série A (${anoDestino})!` +
-          (ignoradosNaoSerieA > 0 ? ` (${ignoradosNaoSerieA} linhas ignoradas por não serem da Série A)` : "")
+        `✅ ${registros.length} cartas importadas para ${clubesImportados.size} clubes (${anoDestino})!` +
+          (clubesIgnorados.size > 0 ? ` | Ignorados (fora da Série A / 13 Grandes): ${Array.from(clubesIgnorados).join(", ")}` : "")
       );
     }
   }
@@ -94,15 +119,14 @@ export default function ImportarExcelPage() {
   return (
     <div className="elifoot-box p-4 space-y-3 text-xs">
       <h2 className="text-[#ffd700] font-bold text-sm border-b border-[#5c9ead] pb-1">
-        📊 LEITOR DE RESULTADOS ANOS 70/80 — EXCLUSIVO SÉRIE A
+        📊 LEITOR DE RESULTADOS ANOS 70/80 — SÉRIE A + 13 GRANDES HISTÓRICOS
       </h2>
       <p className="text-gray-200">
-        Colunas da planilha: <b>1: Nº (1-27)</b> | <b>2: Data Real</b> | <b>3: Competição</b> |{" "}
-        <b>4: Mando (C/F/N)</b> | <b>5: Clube</b> | <b>6: Gols</b> | <b>7: Autores dos Gols</b>
+        Colunas lidas: <b>1: Nº (1-54)</b> | <b>2: Semestre</b> | <b>3: Mando (C/F/N)</b> |{" "}
+        <b>4: Clube</b> | <b>5: Gols</b> | <b>6: x</b> | <b>7: Autores dos Gols</b>
       </p>
       <p className="text-[#90ee90]">
-        Trava automática: Primeiras 27 cartas = <b>1º Semestre (Datas 1–27)</b> • Próximas 27 cartas ={" "}
-        <b>2º Semestre (Datas 28–54)</b> • Apenas clubes da Série A.
+        Trava automática: <b>1–27 = 1º Semestre</b> • <b>28–54 = 2º Semestre</b> • Aceita clubes da Série A + os 13 Grandes (incluindo Fluminense na Série B).
       </p>
 
       <div className="flex flex-wrap gap-3 items-center pt-2">
@@ -118,7 +142,7 @@ export default function ImportarExcelPage() {
         <input type="file" accept=".xlsx,.xls,.csv" onChange={lerArquivo} className="bg-white text-black p-1" />
         {linhas.length > 0 && (
           <button onClick={salvarNoBanco} className="elifoot-btn">
-            Gravar Fila Série A
+            Gravar Fila ({linhas.length} cartas)
           </button>
         )}
       </div>
