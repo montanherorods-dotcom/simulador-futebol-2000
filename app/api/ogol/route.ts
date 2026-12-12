@@ -1,31 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 
-function limparHtml(str: string) {
-  return str
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function mapearPosicao(raw: string): { principal: string; detalhada: string } {
+function mapearPosicao(raw: string) {
   const t = raw.toLowerCase();
-  if (t.includes("goleiro") || t.includes("guarda-redes")) return { principal: "G", detalhada: "GK (C)" };
-  if (t.includes("lateral direito") || t.includes("defesa direito")) return { principal: "LD", detalhada: "D D" };
-  if (t.includes("lateral esquerdo") || t.includes("defesa esquerdo")) return { principal: "LE", detalhada: "D E" };
-  if (t.includes("zagueiro") || t.includes("defesa central") || t.includes("defesa")) return { principal: "Z", detalhada: "D C" };
-  if (t.includes("volante") || t.includes("médio defensivo") || t.includes("trinco")) return { principal: "V", detalhada: "MD C" };
-  if (t.includes("atacante") || t.includes("avançado") || t.includes("ponta")) return { principal: "A", detalhada: "PL (C)" };
-  if (t.includes("meia") || t.includes("médio")) return { principal: "MC", detalhada: "M C" };
+  if (t.includes("goleiro") || t.includes("guarda-redes") || t === "g" || t === "gr") return { principal: "G", detalhada: "GK (C)" };
+  if (t.includes("lateral direito") || t === "ld" || t === "dd") return { principal: "LD", detalhada: "D D" };
+  if (t.includes("lateral esquerdo") || t === "le" || t === "de") return { principal: "LE", detalhada: "D E" };
+  if (t.includes("zagueiro") || t.includes("defesa") || t === "z" || t === "dc") return { principal: "Z", detalhada: "D C" };
+  if (t.includes("volante") || t.includes("trinco") || t === "v" || t === "md") return { principal: "V", detalhada: "MD C" };
+  if (t.includes("atacante") || t.includes("avançado") || t.includes("ponta") || t === "a") return { principal: "A", detalhada: "PL (C)" };
   return { principal: "MC", detalhada: "M C" };
 }
 
 function mapearPais(raw: string): string {
   const t = raw.toLowerCase();
-  if (t.includes("brasil")) return "BRA";
   if (t.includes("argentin")) return "ARG";
   if (t.includes("urugua")) return "URU";
   if (t.includes("paragua")) return "PAR";
@@ -37,75 +24,41 @@ function mapearPais(raw: string): string {
   if (t.includes("franç") || t.includes("franc")) return "FRA";
   if (t.includes("aleman")) return "GER";
   if (t.includes("inglat")) return "ENG";
-  if (t.includes("holand") || t.includes("países baixos")) return "NED";
+  if (t.includes("holand")) return "NED";
   if (t.includes("jap")) return "JPN";
   return "BRA";
 }
-
-function extrairDeTextoOuHtml(conteudo: string, urlRef: string) {
-  const isHtml = conteudo.includes("<html") || conteudo.includes("<tr");
-  const isJogador = urlRef.includes("/jogador/") || (!urlRef.includes("/equipe/") && /data de nascimento|posição/i.test(conteudo));
+function extrairTextoPuro(texto: string, urlRef: string) {
+  const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const isJogador = urlRef.includes("/jogador/") || /data de nascimento|nascimento|nacionalidade/i.test(texto);
 
   if (isJogador) {
-    let nomeRaw = "Atleta oGol";
-    if (isHtml) {
-      const m = conteudo.match(/<title>(.*?)<\/title>/i);
-      if (m) nomeRaw = m[1].split("::")[0].split("-")[0].trim();
-    } else {
-      const linhas = conteudo.split("\n").map((l) => l.trim()).filter(Boolean);
-      const idxDados = linhas.findIndex((l) => /dados pessoais|data de nascimento|nacionalidade/i.test(l));
-      if (idxDados > 0) nomeRaw = linhas[idxDados - 1].replace(/^#+\s*/, "").split("::")[0].trim();
-      else if (linhas[0]) nomeRaw = linhas[0].replace(/^#+\s*/, "").split("::")[0].trim();
-    }
-
-    const nascMatch = conteudo.match(/(?:Data de nascimento|Nascimento)[\s\S]{0,120}?(\d{4})/i);
-    const anoNascReal = nascMatch ? Number(nascMatch[1]) : 1948;
-
-    const nacMatch = conteudo.match(/(?:Nacionalidade|País)[\s\S]{0,120}?\b(Brasil|Argentina|Uruguai|Paraguai|Colômbia|Chile|Portugal|Espanha|Itália|França|Alemanha|Inglaterra|Holanda|Japão)\b/i);
-    const nacionalidade = nacMatch ? mapearPais(nacMatch[1]) : "BRA";
-
-    const posMatch = conteudo.match(/(?:Posição)[\s\S]{0,120}?\b(Goleiro|Guarda-Redes|Lateral Direito|Lateral Esquerdo|Zagueiro|Defesa Central|Defesa|Volante|Médio Defensivo|Meia|Médio|Atacante|Avançado|Ponta)\b/i);
-    const pos = posMatch ? mapearPosicao(posMatch[1]) : { principal: "MC", detalhada: "M C" };
+    const idxDados = linhas.findIndex((l) => /dados pessoais|data de nascimento|nacionalidade/i.test(l));
+    const nomeRaw = idxDados > 0 ? linhas[idxDados - 1] : linhas[0] || "Atleta oGol";
+    const nascM = texto.match(/(?:Data de nascimento|Nascimento)[\s\S]{0,80}?(\d{4})/i);
+    const anoNascReal = nascM ? Number(nascM[1]) : 1948;
+    const nacM = texto.match(/(?:Nacionalidade|País)[\s\S]{0,80}?\b(Brasil|Argentina|Uruguai|Paraguai|Colômbia|Chile|Portugal|Espanha|Itália|França|Alemanha|Inglaterra|Holanda|Japão)\b/i);
+    const posM = texto.match(/(?:Posição)[\s\S]{0,80}?\b(Goleiro|Guarda-Redes|Lateral Direito|Lateral Esquerdo|Zagueiro|Defesa|Volante|Meia|Médio|Atacante|Avançado|Ponta)\b/i);
+    const pos = posM ? mapearPosicao(posM[1]) : { principal: "MC", detalhada: "M C" };
 
     const historicoBruto: { anoReal: number; clube: string; jogos: number; obs: string }[] = [];
-
-    if (isHtml) {
-      const trMatches = conteudo.match(/<tr[\s\S]*?<\/tr>/gi) || [];
-      for (const tr of trMatches) {
-        const anoM = tr.match(/\b(19[6-9]\d)\b/);
-        const clubeM = tr.match(/href="\/equipe\/[^"]+"[^>]*>([^<]+)<\/a>/i);
-        if (anoM && clubeM) {
-          const anoReal = Number(anoM[1]);
-          const clube = limparHtml(clubeM[1]);
-          const tds = (tr.match(/<td[\s\S]*?<\/td>/gi) || []).map(limparHtml);
-          const numJogos = tds.map((v) => Number(v)).find((n) => !isNaN(n) && n >= 0 && n < 120) ?? 1;
-          if (clube && !clube.toLowerCase().includes("brasil")) {
-            historicoBruto.push({ anoReal, clube, jogos: numJogos, obs: /empr/i.test(tr) ? "Empréstimo" : "" });
-          }
-        }
-      }
-    } else {
-      const linhas = conteudo.split("\n");
-      for (const linha of linhas) {
-        const anoM = linha.match(/\b(19[6-9]\d)\b/);
-        if (!anoM) continue;
-        const anoReal = Number(anoM[1]);
-        const linkClube = linha.match(/\[([^\]]+)\]\(https?:\/\/www\.ogol\.com\.br\/equipe\/[^)]+\)/i);
-        const clubeTexto = linkClube ? linkClube[1] : linha.replace(anoM[0], "").replace(/\|/g, " ").trim().split(/\s{2,}|\t/)[0];
-        const clube = clubeTexto?.replace(/\[.*?\]/g, "").trim();
-        const nums = (linha.match(/\b\d+\b/g) || []).map(Number).filter((n) => n < 120);
-        if (clube && clube.length >= 3 && !clube.toLowerCase().includes("brasil")) {
-          historicoBruto.push({ anoReal, clube, jogos: nums[0] ?? 1, obs: /empr/i.test(linha) ? "Empréstimo" : "" });
-        }
+    for (const l of linhas) {
+      const anoM = l.match(/\b(19[6-9]\d)\b/);
+      if (!anoM) continue;
+      const partes = l.split(/\t+|\s{2,}/).map((p) => p.trim()).filter(Boolean);
+      const clube = partes.find((p) => !/^\d+$/.test(p) && !p.includes(anoM[1]) && p.length >= 3 && !/brasil|empr/i.test(p));
+      const nums = partes.map(Number).filter((n) => !isNaN(n) && n >= 0 && n < 120);
+      if (clube) {
+        historicoBruto.push({ anoReal: Number(anoM[1]), clube, jogos: nums[0] ?? 1, obs: /empr/i.test(l) ? "Empréstimo" : "" });
       }
     }
 
     return {
       tipo: "JOGADOR",
       atleta: {
-        nome: limparHtml(nomeRaw),
+        nome: nomeRaw.split("::")[0].trim(),
         ano_nascimento: anoNascReal + 30,
-        nacionalidade,
+        nacionalidade: nacM ? mapearPais(nacM[1]) : "BRA",
         posicao_principal: pos.principal,
         posicoes_detalhadas: { texto: pos.detalhada },
         historicoBruto,
@@ -113,90 +66,59 @@ function extrairDeTextoOuHtml(conteudo: string, urlRef: string) {
     };
   }
 
-  // ELENCO EM BLOCO
-  const epocaM = urlRef.match(/epoca_id=(\d+)/) || conteudo.match(/\b(19[6-9]\d)\b/);
-  const anoRealElenco = epocaM ? (epocaM[1].length === 4 ? Number(epocaM[1]) : 1900 + Number(epocaM[1]) - 29) : 1970;
+  const anoElencoM = urlRef.match(/epoca_id=(\d+)/) || texto.match(/\b(19[6-9]\d)\b/);
+  const anoRealElenco = anoElencoM ? (anoElencoM[1].length === 4 ? Number(anoElencoM[1]) : 1900 + Number(anoElencoM[1]) - 29) : 1970;
   const elenco: any[] = [];
   const vistos = new Set<string>();
+  let posAtual = { principal: "MC", detalhada: "M C" };
 
-  if (isHtml) {
-    const trMatches = conteudo.match(/<tr[\s\S]*?<\/tr>/gi) || [];
-    for (const tr of trMatches) {
-      const linkM = tr.match(/href="(\/jogador\/[^"]+)"[^>]*>([^<]+)<\/a>/i);
-      if (!linkM) continue;
-      const nomeJog = limparHtml(linkM[2]);
-      if (!nomeJog || vistos.has(nomeJog)) continue;
-      vistos.add(nomeJog);
-      const textoLinha = limparHtml(tr);
-      const pos = mapearPosicao(textoLinha);
-      const idadeM = textoLinha.match(/\b([1-4]\d)\s*anos/i);
-      const anoNascReal = idadeM ? anoRealElenco - Number(idadeM[1]) : 1948;
-      elenco.push({ nome: nomeJog, url: `https://ogol.com.br${linkM[1]}`, ano_nascimento: anoNascReal + 30, nacionalidade: "BRA", posicao_principal: pos.principal, posicoes_detalhadas: { texto: pos.detalhada }, selecionado: true });
-    }
-  } else {
-    let posAtual = { principal: "MC", detalhada: "M C" };
-    for (const linha of conteudo.split("\n")) {
-      if (/goleiro|guarda-redes/i.test(linha)) posAtual = { principal: "G", detalhada: "GK (C)" };
-      else if (/defesa|zagueiro|lateral/i.test(linha)) posAtual = { principal: "Z", detalhada: "D C" };
-      else if (/meia|médio|volante/i.test(linha)) posAtual = { principal: "MC", detalhada: "M C" };
-      else if (/atacante|avançado/i.test(linha)) posAtual = { principal: "A", detalhada: "PL (C)" };
+  for (const l of linhas) {
+    if (/^(goleiros?|guarda-redes)$/i.test(l)) { posAtual = { principal: "G", detalhada: "GK (C)" }; continue; }
+    if (/^(defesas?|zagueiros?|laterais)$/i.test(l)) { posAtual = { principal: "Z", detalhada: "D C" }; continue; }
+    if (/^(meias?|médios?|volantes?)$/i.test(l)) { posAtual = { principal: "MC", detalhada: "M C" }; continue; }
+    if (/^(atacantes?|avançados?)$/i.test(l)) { posAtual = { principal: "A", detalhada: "PL (C)" }; continue; }
 
-      const linkM = linha.match(/\[([^\]]+)\]\((https?:\/\/www\.ogol\.com\.br\/jogador\/[^)]+)\)/i);
-      if (!linkM) continue;
-      const nomeJog = linkM[1].trim();
-      if (!nomeJog || vistos.has(nomeJog)) continue;
-      vistos.add(nomeJog);
-      const idadeM = linha.match(/\b([1-4]\d)\s*anos/i);
-      const anoNascReal = idadeM ? anoRealElenco - Number(idadeM[1]) : 1948;
-      elenco.push({ nome: nomeJog, url: linkM[2], ano_nascimento: anoNascReal + 30, nacionalidade: "BRA", posicao_principal: posAtual.principal, posicoes_detalhadas: { texto: posAtual.detalhada }, selecionado: true });
-    }
+    const idadeM = l.match(/\b([1-4]\d)\s*anos\b/i);
+    if (!idadeM) continue;
+    const cols = l.split(/\t+|\s{2,}/).map((c) => c.trim()).filter(Boolean);
+    const nomeJog = cols.find((c) => c.length >= 3 && !/^\d+$/.test(c) && !/anos/i.test(c) && !/^(G|GR|LD|LE|Z|D|V|M|MC|A)$/i.test(c));
+    if (!nomeJog || vistos.has(nomeJog)) continue;
+    vistos.add(nomeJog);
+
+    const colPos = cols.find((c) => /^(G|GR|LD|LE|Z|D|V|M|MC|A|Goleiro|Zagueiro|Lateral|Volante|Meia|Atacante)$/i.test(c));
+    const pos = colPos ? mapearPosicao(colPos) : posAtual;
+    const anoNascReal = anoRealElenco - Number(idadeM[1]);
+
+    elenco.push({
+      nome: nomeJog,
+      url: urlRef,
+      ano_nascimento: anoNascReal + 30,
+      nacionalidade: "BRA",
+      posicao_principal: pos.principal,
+      posicoes_detalhadas: { texto: pos.detalhada },
+      selecionado: true,
+    });
   }
 
   return { tipo: "ELENCO", clubeNome: "", anoSimulacao: anoRealElenco + 30, elenco };
 }
+
 export async function POST(req: NextRequest) {
   try {
     const { url, textoColado } = await req.json();
-
-    if (textoColado && textoColado.trim().length > 20) {
-      return NextResponse.json(extrairDeTextoOuHtml(textoColado, url || ""));
+    if (textoColado && textoColado.trim().length > 10) {
+      return NextResponse.json(extrairTextoPuro(textoColado, url || ""));
     }
-
     if (!url || !url.includes("ogol.com.br")) {
-      return NextResponse.json({ error: "Informe uma URL válida do ogol.com.br" }, { status: 400 });
+      return NextResponse.json({ error: "Cole o texto da página (Ctrl+A, Ctrl+C) na caixa abaixo!" }, { status: 400 });
     }
-
-    // 1. Tenta acesso direto com headers completos de navegador
-    const resDireta = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer": "https://ogol.com.br",
-      },
-    });
-
-    if (resDireta.ok) {
-      const html = await resDireta.text();
-      return NextResponse.json(extrairDeTextoOuHtml(html, url));
-    }
-
-    // 2. Fallback via leitor proxy (contorna bloqueio 403 de IP de nuvem)
     const cleanUrl = url.replace(/^https?:\/\//, "");
-    const resProxy = await fetch(`https://jina.ai{cleanUrl}`, {
-      headers: { "Accept": "text/plain" },
-    });
-
+    const resProxy = await fetch(`https://jina.ai{cleanUrl}`, { headers: { Accept: "text/plain" } });
     if (resProxy.ok) {
-      const texto = await resProxy.text();
-      return NextResponse.json(extrairDeTextoOuHtml(texto, url));
+      return NextResponse.json(extrairTextoPuro(await resProxy.text(), url));
     }
-
-    return NextResponse.json(
-      { error: "O oGol bloqueou o acesso automático (403). Abra a página no seu navegador, aperte Ctrl+A e Ctrl+C e cole na caixa abaixo!" },
-      { status: 403 }
-    );
+    return NextResponse.json({ error: "Use o Plano B: abra o oGol no navegador, aperte Ctrl+A, Ctrl+C e cole na caixa abaixo!" }, { status: 403 });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "Erro interno ao ler oGol" }, { status: 500 });
+    return NextResponse.json({ error: "Use o Plano B: abra o oGol no navegador, aperte Ctrl+A, Ctrl+C e cole na caixa abaixo!" }, { status: 500 });
   }
 }
