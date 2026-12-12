@@ -243,12 +243,30 @@ export default function FichaAtletaPage() {
           <button type="submit" className="elifoot-btn">Vincular</button>
         </form>
         <div className="flex gap-2 flex-wrap">{paralelos.map((p) => <span key={p.id} className="bg-[#001a33] px-2 py-1 text-[#3399ff]">{p.ano}-S{p.semestre}: {p.nome_paralelo_70}</span>)}</div>
-        <div className="flex gap-2">
-          <textarea rows={2} placeholder="Cole tabela oGol (Ex: 1970 Santos 28 12)" value={textoOgol} onChange={(e) => setTextoOgol(e.target.value)} className="bg-white text-black px-2 py-1 flex-1" />
-          <button type="button" onClick={lerTextoOgol} className="elifoot-btn">Ler oGol</button>
+           <div className="flex gap-2">
+          <textarea rows={2} placeholder="Cole aqui a URL do jogador ou Ctrl+A / Ctrl+C da página inteira no oGol..." value={textoOgol} onChange={(e) => setTextoOgol(e.target.value)} className="bg-white text-black px-2 py-1 flex-1" />
+          <button type="button" onClick={lerTextoOgol} className="elifoot-btn">📥 Ler oGol</button>
         </div>
         {alerta3Clubes.map((a, i) => <div key={i} className="bg-yellow-500 text-black font-bold p-1">{a}</div>)}
-        {previaOgol.map((it, i) => <div key={i}>{it.ano_paralelo}-S{it.semestre} • {it.clube_nome} • J:{it.jogos} G:{it.gols}</div>)}
+        {previaOgol.length > 0 && (
+          <div className="bg-[#001a33] p-2 border border-[#ffd700] space-y-1">
+            <div className="flex justify-between items-center pb-1">
+              <span className="text-[#90ee90] font-bold">PRÉVIA DA CARREIRA (+30 ANOS):</span>
+              <button type="button" onClick={gravarPreviaOgol} className="elifoot-btn">💾 Gravar Carreira na Ficha</button>
+            </div>
+            {previaOgol.map((it, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 border-b border-[#004488] py-0.5">
+                <span className="font-bold text-[#ffd700]">{it.ano_paralelo}-S{it.semestre}</span>
+                <select value={it.clube_id} onChange={(e) => { const l = [...previaOgol]; l[i].clube_id = Number(e.target.value); setPreviaOgol(l); }} className={`px-1 py-0.5 font-bold ${it.clube_id === 0 ? "bg-[#fef08a] text-black" : "bg-white text-black"}`}>
+                  <option value={0}>[Sem Clube] ({it.clube_nome})</option>
+                  {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+                {it.tipo_vinculo === "EMPRESTIMO" && <span className="text-[#ffd700]">(emp) {it.origem_nome}</span>}
+                <span className="text-gray-300">J:{it.jogos} G:{it.gols}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="elifoot-box p-3 space-y-2">
@@ -259,16 +277,39 @@ export default function FichaAtletaPage() {
           <select value={clubeIdPass} onChange={(e) => setClubeIdPass(Number(e.target.value))} className="bg-white text-black px-2 py-1">{clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
           <input type="number" value={camisaPass} onChange={(e) => setCamisaPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-14" placeholder="#" />
           <select value={vinculoPass} onChange={(e) => setVinculoPass(e.target.value)} className="bg-white text-black px-2 py-1">
-            <option value="DEFINITIVO">Definitivo</option><option value="EMPRESTIMO_1">Emp 1S</option><option value="EMPRESTIMO_2">Emp 2S</option><option value="BASE">Sub-20</option>
+            <option value="DEFINITIVO">— (Normal)</option>
+            <option value="EMPRESTIMO">emp (Empréstimo)</option>
           </select>
+          {vinculoPass === "EMPRESTIMO" && (
+            <select value={origemEmpId} onChange={(e) => setOrigemEmpId(Number(e.target.value))} className="bg-white text-black px-2 py-1">
+              <option value={0}>-- Clube que emprestou --</option>
+              {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          )}
           <input type="number" value={jogosPass} onChange={(e) => setJogosPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-14" placeholder="J" />
           <input type="number" value={golsPass} onChange={(e) => setGolsPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-14" placeholder="G" />
           <button type="button" onClick={simularJG} className="elifoot-btn">🎲 J/G</button>
           <button type="submit" className="elifoot-btn">➕ Salvar</button>
         </form>
         <table className="w-full text-left border-collapse">
-          <thead><tr className="bg-[#001a33] text-[#ffd700]"><th>Ano</th><th>Sem</th><th>Clube</th><th>#</th><th>Vínculo</th><th>J</th><th>G</th></tr></thead>
-          <tbody>{carreira.map((c) => <tr key={c.id} className="border-b border-[#004488]"><td>{c.ano}</td><td>{c.semestre}º</td><td className="text-[#ffd700] font-bold">{c.clubes?.nome}</td><td>{c.numero_camisa}</td><td>{c.tipo_vinculo}</td><td>{c.jogos}</td><td>{c.gols}</td></tr>)}</tbody>
+          <thead><tr className="bg-[#001a33] text-[#ffd700]"><th className="p-1">Ano</th><th className="p-1">Sem</th><th className="p-1">Clube</th><th className="p-1">#</th><th className="p-1">Obs</th><th className="p-1">J</th><th className="p-1">G</th></tr></thead>
+          <tbody>
+            {carreira.map((c) => (
+              <tr key={c.id} className="border-b border-[#004488]">
+                <td className="p-1">{c.ano}</td>
+                <td className="p-1">{c.semestre}º</td>
+                <td className="p-1 font-bold">
+                  <a href={`/clubes/${c.clube_id}`} className="text-[#ffd700] underline hover:text-white">{c.clubes?.nome}</a>
+                </td>
+                <td className="p-1">{c.numero_camisa}</td>
+                <td className="p-1 text-[#ffd700]">
+                  {c.tipo_vinculo?.startsWith("EMPRESTIMO") ? `(emp)${c.origem?.nome ? ` ${c.origem.nome}` : ""}` : ""}
+                </td>
+                <td className="p-1">{c.jogos}</td>
+                <td className="p-1">{c.gols}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
     </div>
