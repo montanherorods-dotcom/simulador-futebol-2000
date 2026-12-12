@@ -135,7 +135,7 @@ export async function gerarCalendarioInicial2000() {
   }
 
   const edCdb = mapaEdicao.get(comps.find((c) => c.nome === "Copa do Brasil")?.id || 0);
-  const isentosSul = ["Palmeiras", "Flamengo", "Corinthians", "Juventude", "Atlético Mineiro", "Vitória"];
+  const isentosSul = ["Palmeiras", "Flamengo", "Corinthians", "Atlético Mineiro", "Vitória", "São Paulo"];
   if (edCdb) {
     const elegiveis = clubes.filter((c) => c.ranking_nacional <= 72 && !isentosSul.includes(c.nome)).slice(0, 64);
     elegiveis.forEach((c, i) => todasClassif.push({ edicao_id: edCdb, clube_id: c.id, grupo: "1ª Fase", posicao_anterior: i + 1 }));
@@ -170,7 +170,7 @@ export async function gerarCalendarioInicial2000() {
   }
   // 2. AMÉRICA DO SUL: LIBERTADORES (16 GRUPOS) + MERCOSUL (12 DIRETOS + 8 PRELIMINAR)
   const edLib = mapaEdicao.get(comps.find((c) => c.nome === "Copa Libertadores")?.id || 0);
-  const nomesLib = ["Palmeiras", "Flamengo", "Corinthians", "Juventude", "Boca Juniors", "River Plate", "Peñarol", "Nacional-URU", "Olimpia", "Cerro Porteño", "Colo-Colo", "Universidad de Chile", "Atlético Nacional", "América de Cali", "Sporting Cristal", "LDU Quito"];
+  const nomesLib = ["Palmeiras", "Flamengo", "Corinthians", "Atlético Mineiro", "Boca Juniors", "River Plate", "Peñarol", "Nacional-URU", "Olimpia", "Cerro Porteño", "Colo-Colo", "Universidad de Chile", "Atlético Nacional", "América de Cali", "Sporting Cristal", "LDU Quito"];
   const clsLib = nomesLib.map((n) => clubes.find((c) => c.nome === n)).filter(Boolean) as any[];
   if (edLib && clsLib.length === 16) {
     ["Grupo A", "Grupo B", "Grupo C", "Grupo D"].forEach((g, idx) => {
@@ -185,7 +185,7 @@ export async function gerarCalendarioInicial2000() {
 
   const edMer = mapaEdicao.get(comps.find((c) => c.nome === "Copa Mercosul")?.id || 0);
   if (edMer) {
-    const diretosMer = ["Atlético Mineiro", "Vitória", "San Lorenzo", "Vélez Sarsfield", "Defensor Sporting", "Guaraní-PAR", "Universidad Católica", "Deportivo Cali", "Alianza Lima", "El Nacional", "Oriente Petrolero", "Estudiantes de Mérida"];
+    const diretosMer = ["Vitória", "São Paulo", "San Lorenzo", "Vélez Sarsfield", "Defensor Sporting", "Guaraní-PAR", "Universidad Católica", "Deportivo Cali", "Alianza Lima", "El Nacional", "Oriente Petrolero", "Estudiantes de Mérida"];
     diretosMer.forEach((nome, i) => {
       const c = clubes.find((cl) => cl.nome === nome);
       if (c) todasClassif.push({ edicao_id: edMer, clube_id: c.id, grupo: "Classificados Diretos", posicao_anterior: i + 1 });
