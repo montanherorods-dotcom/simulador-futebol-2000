@@ -103,12 +103,30 @@ export default function BancoAtletasPage() {
         if (alvo) return { id: alvo.id, nome: alvo.nome };
       }
     }
-    const exato = clubes.find((c) => normTxt(c.nome) === limpo);
+    const aliasesOgol: Record<string, string> = {
+      "america-rj": "américa-rj",
+      "america-mg": "américa mineiro",
+      "america-sp": "américa-sp",
+      "atletico-mg": "atlético mineiro",
+      "atletico-pr": "athletico paranaense",
+      "athletico-pr": "athletico paranaense",
+      "botafogo-rj": "botafogo",
+      "vasco": "vasco da gama",
+      "sport": "sport recife",
+      "operario-ms": "operário-ms",
+    };
+    const alvoAlias = aliasesOgol[limpo] || limpo;
+    const exato = clubes.find((c) => normTxt(c.nome) === alvoAlias);
     if (exato) return { id: exato.id, nome: exato.nome };
-    const parcial = clubes.find((c) => normTxt(c.nome).includes(limpo) || limpo.includes(normTxt(c.nome)));
-    if (parcial) return { id: parcial.id, nome: parcial.nome };
+
+    const temUf = /-(rj|sp|mg|rs|pr|sc|ba|pe|ce|go|pa|ms|mt|al|rn|pb|se|pi|ma|am|es|df)$/.test(alvoAlias);
+    if (!temUf) {
+      const parcial = clubes.find((c) => normTxt(c.nome).startsWith(alvoAlias));
+      if (parcial) return { id: parcial.id, nome: parcial.nome };
+    }
     return { id: 0, nome: nomeRaw };
   }
+
 
   function salvarRegraDePara() {
     if (!deOrigemNome.trim() || !paraDestinoId) return;
