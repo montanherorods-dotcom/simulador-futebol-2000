@@ -17,7 +17,9 @@ export default function FichaClubePage() {
   const [novaForca, setNovaForca] = useState(50);
   const [anoFiltro, setAnoFiltro] = useState(2000);
   const [semFiltro, setSemFiltro] = useState(1);
-  const [elenco, setElenco] = useState<any[]>([]);
+    const [elenco, setElenco] = useState<any[]>([]);
+  const [buscaElenco, setBuscaElenco] = useState("");
+  const [posElencoFiltro, setPosElencoFiltro] = useState("TODAS");
   const [ordemElenco, setOrdemElenco] = useState<{ campo: string; asc: boolean }>({ campo: "POS", asc: true });
   const [idolos, setIdolos] = useState<any[]>([]);
   const [titulos, setTitulos] = useState<any[]>([]);
@@ -160,7 +162,12 @@ export default function FichaClubePage() {
       <div className="elifoot-box p-3 space-y-2">
         <div className="flex justify-between items-center border-b border-[#5c9ead] pb-1">
           <h2 className="text-[#ffd700] font-bold">ELENCO POR TEMPORADA (🔴 Base 70s / 🔵 Paralelo)</h2>
-          <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+            <input type="text" placeholder="Filtrar atleta..." value={buscaElenco} onChange={(e) => setBuscaElenco(e.target.value)} className="bg-white text-black px-2 py-0.5" />
+            <select value={posElencoFiltro} onChange={(e) => setPosElencoFiltro(e.target.value)} className="bg-white text-black px-2 py-0.5 font-bold">
+              <option value="TODAS">Todas Posições</option>
+              {["G", "LD", "Z", "LE", "V", "MC", "M", "A"].map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
             <input type="number" value={anoFiltro} onChange={(e) => setAnoFiltro(Number(e.target.value))} className="bg-white text-black w-20 px-2 py-0.5 font-bold" />
             <select value={semFiltro} onChange={(e) => setSemFiltro(Number(e.target.value))} className="bg-white text-black px-2 py-0.5 font-bold">
               <option value={1}>1º Semestre</option>
@@ -180,7 +187,9 @@ export default function FichaClubePage() {
             </tr>
           </thead>
           <tbody>
-            {elenco.map((a) => (
+            {elenco
+              .filter((a) => (posElencoFiltro === "TODAS" || a.posicao_principal === posElencoFiltro) && (a.nome?.toLowerCase().includes(buscaElenco.toLowerCase()) || a.nome_paralelo?.toLowerCase().includes(buscaElenco.toLowerCase())))
+              .map((a) => (
               <tr key={a.id} className="border-b border-[#004488]">
                 <td className="p-1 font-bold text-[#ffd700]">{a.posicao_principal}</td>
                 <td className="p-1">{a.camisa || "-"}</td>
