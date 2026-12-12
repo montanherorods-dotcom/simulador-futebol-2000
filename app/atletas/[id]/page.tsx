@@ -17,6 +17,11 @@ export default function FichaAtletaPage() {
   const [carreira, setCarreira] = useState<any[]>([]);
   const [paralelos, setParalelos] = useState<any[]>([]);
 
+    const [nomeEdit, setNomeEdit] = useState("");
+  const [anoNascEdit, setAnoNascEdit] = useState(1978);
+  const [nacEdit, setNacEdit] = useState("BRA");
+  const [posPrincipalEdit, setPosPrincipalEdit] = useState("MC");
+
   const [setoresSel, setSetoresSel] = useState<string[]>([]);
   const [ladosSel, setLadosSel] = useState<string[]>([]);
   const [proficiencia, setProficiencia] = useState<Record<string, number>>({});
@@ -43,14 +48,19 @@ export default function FichaAtletaPage() {
   }, [atletaId]);
 
   async function carregarTudo() {
-    const { data: a } = await supabase.from("atletas").select("*").eq("id", atletaId).single();
+        const { data: a } = await supabase.from("atletas").select("*").eq("id", atletaId).single();
     if (a) {
       setAtleta(a);
+      setNomeEdit(a.nome || "");
+      setAnoNascEdit(a.ano_nascimento || 1978);
+      setNacEdit(a.nacionalidade || "BRA");
+      setPosPrincipalEdit(a.posicao_principal || "MC");
       setSetoresSel(a.posicoes_detalhadas?.setores || []);
-      const isCentro = a.posicao_principal === "G" || a.posicao_principal === "A";
-      setLadosSel(isCentro ? ["C"] : a.posicoes_detalhadas?.lados || []);
+      const isGoleiro = a.posicao_principal === "G";
+      setLadosSel(isGoleiro ? ["C"] : a.posicoes_detalhadas?.lados || []);
       setProficiencia(a.proficiencia_posicoes || { [a.posicao_principal]: 20 });
     }
+
     const { data: cls } = await supabase.from("clubes").select("id, nome").order("nome");
     if (cls) {
       setClubes(cls);
@@ -72,10 +82,29 @@ export default function FichaAtletaPage() {
       .order("semestre", { ascending: false });
     if (pars) setParalelos(pars);
   }
-  async function salvarTatica() {
-    const isCentro = atleta.posicao_principal === "G" || atleta.posicao_principal === "A";
+   async function salvarDadosAtleta() {
     await supabase.from("atletas").update({
-      posicoes_detalhadas: { setores: setoresSel, lados: isCentro ? ["C"] : ladosSel },
+      nome: nomeEdit.trim(),
+      ano_nascimento: anoNascEdit,
+      nacionalidade: nacEdit.toUpperCase(),
+      posicao_principal: posPrincipalEdit,
+    }).eq("id", atletaId);
+    alert("✅ Dados principais do atleta atualizados!");
+    carregarTudo();
+  }
+
+  async function excluirAtletaFicha() {
+    if (!window.confirm(`🗑️ Excluir permanentemente "${atleta.nome}" e toda a sua carreira?`)) return;
+    await supabase.from("carreiras_semestrais").delete().eq("atleta_id", atletaId);
+    await supabase.from("paralelos_70").delete().eq("atleta_id", atletaId);
+    await supabase.from("atletas").delete().eq("id", atletaId);
+    window.location.href = "/atletas";
+  }
+
+  async function salvarTatica() {
+    const isGoleiro = atleta.posicao_principal === "G";
+    await supabase.from("atletas").update({
+      posicoes_detalhadas: { setores: isGoleiro ? ["D"] : setoresSel, lados: isGoleiro ? ["C"] : ladosSel },
       proficiencia_posicoes: proficiencia,
     }).eq("id", atletaId);
     alert("Tática salva!");
@@ -192,16 +221,36 @@ export default function FichaAtletaPage() {
   }
 
   if (!atleta) return <p className="text-[#ffd700] p-4">Carregando...</p>;
-  const travado = atleta.posicao_principal === "G" || atleta.posicao_principal === "A";
+  const travado = atleta.posicao_principal === "G";
 
   return (
     <div className="space-y-3 text-xs">
-      <div className="elifoot-box p-3 flex justify-between items-center">
-        <div>
-          <h1 className="text-lg font-bold text-[#ffd700]">{atleta.nome} {atleta.nacionalidade !== "BRA" ? `(${atleta.nacionalidade})` : ""}</h1>
-          <p>Nasc: <b>{atleta.ano_nascimento}</b> • Idade (2000-S1): <b>{2000 - atleta.ano_nascimento - 1} anos</b> • Pos: <b>{atleta.posicao_principal}</b></p>
+      <div className="elifoot-box p-3 space-y-2">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h1 className="text-lg font-bold text-[#ffd700]">{atleta.nome} {atleta.nacionalidade !== "BRA" ? `(${atleta.nacionalidade})` : ""}</h1>
+            <p>Idade (2000-S1): <b>{2000 - atleta.ano_nascimento - 1} anos</b></p>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={excluirAtletaFicha} className="bg-[#7f1d1d] text-white px-3 py-1 font-bold">🗑️ Excluir Atleta</button>
+            <a href="/atletas" className="elifoot-btn">← Voltar</a>
+          </div>
         </div>
-        <a href="/atletas" className="elifoot-btn">← Voltar</a>
+        <div className="bg-[#001a33] p-2 border border-[#004488] flex flex-wrap items-center gap-2">
+          <input type="text" value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value)} className="bg-white text-black px-2 py-0.5 font-bold flex-1 min-w-[160px]" />
+          <label className="flex items-center gap-1">Nasc:
+            <input type="number" value={anoNascEdit} onChange={(e) => setAnoNascEdit(Number(e.target.value))} className="bg-white text-black px-2 py-0.5 w-20 font-bold" />
+          </label>
+          <label className="flex items-center gap-1">País:
+            <input type="text" value={nacEdit} onChange={(e) => setNacEdit(e.target.value)} maxLength={3} className="bg-white text-black px-2 py-0.5 w-14 uppercase font-bold" />
+          </label>
+          <label className="flex items-center gap-1">Posição:
+            <select value={posPrincipalEdit} onChange={(e) => setPosPrincipalEdit(e.target.value)} className="bg-white text-black px-2 py-0.5 font-bold">
+              {POSICOES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={salvarDadosAtleta} className="elifoot-btn">💾 Salvar Dados</button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
