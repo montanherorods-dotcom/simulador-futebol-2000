@@ -135,11 +135,12 @@ export default function BancoAtletasPage() {
                 { ano: anoSim, semestre: 2, clube_id: c.id, clube_nome: c.nome, numero_camisa: "", obs: lista[0].obs }
               );
             } else if (lista.length === 2) {
-              const c1 = resolverClubeId(lista[0].clube);
-              const c2 = resolverClubeId(lista[1].clube);
+              // No oGol, o clube de baixo dentro do mesmo ano é o 1º semestre e o de cima é o 2º semestre
+              const c1 = resolverClubeId(lista[1].clube);
+              const c2 = resolverClubeId(lista[0].clube);
               passagens.push(
-                { ano: anoSim, semestre: 1, clube_id: c1.id, clube_nome: c1.nome, numero_camisa: "", obs: lista[0].obs },
-                { ano: anoSim, semestre: 2, clube_id: c2.id, clube_nome: c2.nome, numero_camisa: "", obs: lista[1].obs }
+                { ano: anoSim, semestre: 1, clube_id: c1.id, clube_nome: c1.nome, numero_camisa: "", obs: lista[1].obs },
+                { ano: anoSim, semestre: 2, clube_id: c2.id, clube_nome: c2.nome, numero_camisa: "", obs: lista[0].obs }
               );
             } else if (lista.length >= 3) {
               novosAvisos.push(
