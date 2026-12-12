@@ -90,15 +90,22 @@ export default function BancoAtletasPage() {
     );
   }
 
+    function normTxt(s: string) {
+    return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  }
+
   function resolverClubeId(nomeRaw: string): { id: number; nome: string } {
-    const limpo = nomeRaw.toLowerCase().trim();
-    if (deParaClubes[limpo]) {
-      const alvo = clubes.find((c) => c.id === deParaClubes[limpo]);
-      if (alvo) return { id: alvo.id, nome: alvo.nome };
+    const limpo = normTxt(nomeRaw);
+    if (!limpo) return { id: 0, nome: "" };
+    for (const [orig, destId] of Object.entries(deParaClubes)) {
+      if (normTxt(orig) === limpo) {
+        const alvo = clubes.find((c) => c.id === destId);
+        if (alvo) return { id: alvo.id, nome: alvo.nome };
+      }
     }
-    const exato = clubes.find((c) => c.nome.toLowerCase().trim() === limpo);
+    const exato = clubes.find((c) => normTxt(c.nome) === limpo);
     if (exato) return { id: exato.id, nome: exato.nome };
-    const parcial = clubes.find((c) => c.nome.toLowerCase().includes(limpo) || limpo.includes(c.nome.toLowerCase()));
+    const parcial = clubes.find((c) => normTxt(c.nome).includes(limpo) || limpo.includes(normTxt(c.nome)));
     if (parcial) return { id: parcial.id, nome: parcial.nome };
     return { id: 0, nome: nomeRaw };
   }
