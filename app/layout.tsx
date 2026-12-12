@@ -25,6 +25,7 @@ export default function RootLayout({
           </div>
           <nav className="flex flex-wrap gap-2 text-xs">
             <a href="/" className="elifoot-btn">Rodadas & Tabelas</a>
+            <a href="/clubes" className="elifoot-btn">Clubes</a>
             <a href="/atletas" className="elifoot-btn">Banco de Atletas</a>
             <a href="/excel" className="elifoot-btn">Importar Excel (70s)</a>
             <a href="/tecnicos" className="elifoot-btn">Técnicos</a>
