@@ -30,11 +30,18 @@ function mapearPais(raw: string): string {
 }
 
 function extrairElencoOgol(linhas: string[], urlRef: string) {
-  const idxElenco = linhas.findIndex((l) => l.toLowerCase() === "elenco");
-  const anoM = linhas.slice(0, 60).find((l) => /^(19[5-9]\d|20[0-2]\d)$/.test(l)) || urlRef.match(/epoca_id=(\d+)/)?.[1];
-  const anoRealElenco = anoM ? (anoM.length === 4 ? Number(anoM) : 1900 + Number(anoM) - 29) : 1970;
-  const idxAnoTopo = linhas.slice(0, 60).findIndex((l) => /^(19[5-9]\d|20[0-2]\d)$/.test(l));
-  const clubeNome = idxAnoTopo > 0 ? linhas[idxAnoTopo - 1] : "";
+  const idxElenco = linhas.findIndex((l) => l.trim().toLowerCase() === "elenco");
+  const topo = linhas.slice(0, idxElenco > 0 ? idxElenco : 80);
+  const idxAnoTopo = topo.findIndex((l) => /^(19[5-9]\d|20[0-2]\d)$/.test(l.trim()));
+  const epocaM = urlRef.match(/epoca_id=(\d+)/)?.[1];
+  const anoRealElenco = idxAnoTopo >= 0
+    ? Number(topo[idxAnoTopo].trim())
+    : epocaM
+      ? 1900 + Number(epocaM) - 29
+      : 1970;
+
+  // No oGol, o nome do clube aparece imediatamente antes do ano no topo (ex: "Santos" -> "Santos" -> "1970")
+  const clubeNome = idxAnoTopo > 0 ? topo[idxAnoTopo - 1].trim() : "";
 
   const elenco: any[] = [];
   const vistos = new Set<string>();
@@ -42,13 +49,14 @@ function extrairElencoOgol(linhas: string[], urlRef: string) {
 
   const inicio = idxElenco >= 0 ? idxElenco + 1 : 0;
   for (let i = inicio; i < linhas.length; i++) {
-    const l = linhas[i];
-    if (l.startsWith("+ Estatísticas") || l.toLowerCase() === "top jogos" || l.toLowerCase() === "equipe técnica") break;
+    const l = linhas[i].trim();
+    const low = l.toLowerCase();
+    if (low.startsWith("+ estatísticas") || low === "top jogos" || low === "equipe técnica") break;
 
-    if (/^(goleiros?|guarda-redes)$/i.test(l)) { posAtual = { principal: "G", detalhada: "GK (C)" }; continue; }
-    if (/^(defensores?|defesas?|zagueiros?|laterais)$/i.test(l)) { posAtual = { principal: "Z", detalhada: "D C" }; continue; }
-    if (/^(meias?|médios?|volantes?)$/i.test(l)) { posAtual = { principal: "MC", detalhada: "M C" }; continue; }
-    if (/^(atacantes?|avançados?)$/i.test(l)) { posAtual = { principal: "A", detalhada: "PL (C)" }; continue; }
+    if (low.startsWith("goleir") || low.startsWith("guarda-redes")) { posAtual = { principal: "G", detalhada: "GK (C)" }; continue; }
+    if (low.startsWith("defens") || low.startsWith("defes") || low.startsWith("zagueir") || low.startsWith("lateral")) { posAtual = { principal: "Z", detalhada: "D C" }; continue; }
+    if (low.startsWith("meia") || low.startsWith("médio") || low.startsWith("medio") || low.startsWith("volant")) { posAtual = { principal: "MC", detalhada: "M C" }; continue; }
+    if (low.startsWith("atacant") || low.startsWith("avançad") || low.startsWith("ponta")) { posAtual = { principal: "A", detalhada: "PL (C)" }; continue; }
 
     const prox1 = linhas[i + 1] || "";
     const prox2 = linhas[i + 2] || "";
