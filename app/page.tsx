@@ -138,22 +138,33 @@ export default function Home() {
     const minDataSem = semestre === 1 ? 1 : 28;
     const maxDataSem = semestre === 1 ? 27 : 54;
 
-    const [resFila, resParalelos, resClubesA] = await Promise.all([
+    const GRANDES_70 = [
+      "Santos", "Corinthians", "Fluminense", "Vasco da Gama", "Vasco",
+      "Flamengo", "Botafogo", "Palmeiras", "São Paulo", "Portuguesa",
+      "Grêmio", "Internacional", "Cruzeiro", "Atlético Mineiro"
+    ];
+
+    const [resFila, resParalelos, resClubesElegiveis] = await Promise.all([
       supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).gte("data_origem", minDataSem).lte("data_origem", maxDataSem).order("data_origem"),
       supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").in("clube_id", idsClubes).eq("ano", 2000).eq("semestre", semestre),
-      supabase.from("clubes").select("id").lte("ranking_nacional", 20),
+      supabase.from("clubes").select("id, nome, ranking_nacional"),
     ]);
 
-    const idsSerieA = new Set((resClubesA.data || []).map((c: any) => c.id));
+    const idsElegiveisExcel = new Set(
+      (resClubesElegiveis.data || [])
+        .filter((c: any) => (c.ranking_nacional && c.ranking_nacional <= 20) || GRANDES_70.includes(c.nome))
+        .map((c: any) => c.id)
+    );
+
     const filaPorClube: Record<number, any[]> = {};
     (resFila.data || []).forEach((item) => {
-      if (!idsSerieA.has(item.clube_id)) return;
+      if (!idsElegiveisExcel.has(item.clube_id)) return;
       if (!filaPorClube[item.clube_id]) filaPorClube[item.clube_id] = [];
       filaPorClube[item.clube_id].push(item);
     });
 
     const puxarCartaJanela = (clubeId: number, mandoDesejado: "CASA" | "FORA") => {
-      if (!idsSerieA.has(clubeId)) return null;
+      if (!idsElegiveisExcel.has(clubeId)) return null;
       const fila = filaPorClube[clubeId] || [];
       if (fila.length === 0) return null;
       const idx = fila.slice(0, 3).findIndex((c) => c.mando === mandoDesejado || c.mando === "NEUTRO");
