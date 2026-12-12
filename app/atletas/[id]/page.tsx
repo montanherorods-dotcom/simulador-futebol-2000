@@ -102,17 +102,47 @@ export default function FichaAtletaPage() {
     setJogosPass(j); setGolsPass(g);
   }
 
-  function lerTextoOgol() {
-    const linhas = textoOgol.split("\n").map((l) => l.trim()).filter(Boolean);
-    const porAno: Record<number, any[]> = {};
-    for (const l of linhas) {
-      const m = l.match(/(19[5-9]\d|20[0-2]\d)\s+([^\d]+?)\s+(\d+)\s+(\d+)/);
-      if (m) {
-        const anoP = Number(m[1]) + 30;
-        if (!porAno[anoP]) porAno[anoP] = [];
-        porAno[anoP].push({ ano_paralelo: anoP, clube_nome: m[2].trim(), jogos: Number(m[3]), gols: Number(m[4]) });
-      }
+  function buscarClubeIdPorNome(nomeRaw: string): number {
+    const limpo = nomeRaw.toLowerCase().trim();
+    const salvo = typeof window !== "undefined" ? localStorage.getItem("de_para_clubes_ogol") : null;
+    if (salvo) {
+      const mapa = JSON.parse(salvo);
+      if (mapa[limpo]) return mapa[limpo];
     }
+    const exato = clubes.find((c) => c.nome.toLowerCase().trim() === limpo);
+    if (exato) return exato.id;
+    const parcial = clubes.find((c) => c.nome.toLowerCase().includes(limpo) || limpo.includes(c.nome.toLowerCase()));
+    return parcial ? parcial.id : clubes[0]?.id || 0;
+  }
+
+  async function lerTextoOgol() {
+    if (!textoOgol.trim()) return;
+    const isUrl = textoOgol.trim().startsWith("http");
+    const resApi = await fetch("/api/ogol", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(isUrl ? { url: textoOgol.trim() } : { textoColado: textoOgol }),
+    });
+    const json = await resApi.json();
+    if (!resApi.ok || !json.atleta) {
+      return alert(json.error || "Não foi possível ler os dados do oGol.");
+    }
+
+    const porAno: Record<number, any[]> = {};
+    for (const h of json.atleta.historicoBruto || []) {
+      const anoP = h.anoReal + 30;
+      if (!porAno[anoP]) porAno[anoP] = [];
+      porAno[anoP].push({
+        ano_paralelo: anoP,
+        clube_nome: h.clube,
+        clube_id: buscarClubeIdPorNome(h.clube),
+        origem_id: h.origem ? buscarClubeIdPorNome(h.origem) : null,
+        tipo_vinculo: h.obs === "Empréstimo" ? "EMPRESTIMO" : "DEFINITIVO",
+        jogos: h.jogos,
+        gols: h.gols,
+      });
+    }
+
     const avisos: string[] = [];
     const res: any[] = [];
     Object.entries(porAno).forEach(([aStr, itens]) => {
@@ -121,11 +151,37 @@ export default function FichaAtletaPage() {
         res.push({ ...itens[0], semestre: 2, jogos: Math.floor(itens[0].jogos / 2), gols: Math.floor(itens[0].gols / 2) });
         res.push({ ...itens[0], semestre: 1, jogos: Math.ceil(itens[0].jogos / 2), gols: Math.ceil(itens[0].gols / 2) });
       } else {
-        itens.slice(0, 2).forEach((it, i) => res.push({ ...it, semestre: i + 1 }));
+        // No oGol, o clube de baixo é S1 e o de cima é S2
+        const top2 = itens.slice(0, 2);
+        res.push({ ...top2[1], semestre: 1 });
+        res.push({ ...top2[0], semestre: 2 });
       }
     });
     setAlerta3Clubes(avisos);
     setPreviaOgol(res.sort((a, b) => b.ano_paralelo - a.ano_paralelo || b.semestre - a.semestre));
+  }
+
+  async function gravarPreviaOgol() {
+    if (previaOgol.length === 0) return;
+    const rows = previaOgol
+      .filter((p) => p.clube_id > 0)
+      .map((p) => ({
+        atleta_id: atletaId,
+        ano: p.ano_paralelo,
+        semestre: p.semestre,
+        clube_id: p.clube_id,
+        numero_camisa: 1,
+        tipo_vinculo: p.tipo_vinculo || "DEFINITIVO",
+        clube_origem_emprestimo_id: p.origem_id || null,
+        jogos: p.jogos || 0,
+        gols: p.gols || 0,
+      }));
+    const { error } = await supabase.from("carreiras_semestrais").upsert(rows, { onConflict: "atleta_id,ano,semestre" });
+    if (error) return alert(`Erro ao gravar: ${error.message}`);
+    setPreviaOgol([]);
+    setTextoOgol("");
+    carregarTudo();
+    alert(`✅ ${rows.length} semestres gravados na carreira do atleta!`);
   }
 
   async function addParalelo(e: React.FormEvent) {
