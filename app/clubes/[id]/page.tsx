@@ -18,8 +18,28 @@ export default function FichaClubePage() {
   const [anoFiltro, setAnoFiltro] = useState(2000);
   const [semFiltro, setSemFiltro] = useState(1);
   const [elenco, setElenco] = useState<any[]>([]);
+  const [ordemElenco, setOrdemElenco] = useState<{ campo: string; asc: boolean }>({ campo: "POS", asc: true });
   const [idolos, setIdolos] = useState<any[]>([]);
   const [titulos, setTitulos] = useState<any[]>([]);
+
+  function ordenarElencoLista(lista: any[], crit = ordemElenco) {
+    return [...lista].sort((a, b) => {
+      let res = 0;
+      if (crit.campo === "POS") res = (ORDEM_POS[a.posicao_principal] || 9) - (ORDEM_POS[b.posicao_principal] || 9);
+      else if (crit.campo === "CAMISA") res = (a.camisa || 999) - (b.camisa || 999);
+      else if (crit.campo === "NOME") res = (a.nome_paralelo || a.nome || "").localeCompare(b.nome_paralelo || b.nome || "");
+      else if (crit.campo === "IDADE") res = (b.ano_nascimento || 0) - (a.ano_nascimento || 0);
+      else if (crit.campo === "JOGOS") res = (b.jogos_sem || 0) - (a.jogos_sem || 0);
+      else if (crit.campo === "GOLS") res = (b.gols_sem || 0) - (a.gols_sem || 0);
+      return crit.asc ? res : -res;
+    });
+  }
+
+  function clicarOrdemElenco(campo: string) {
+    const novo = { campo, asc: ordemElenco.campo === campo ? !ordemElenco.asc : campo === "POS" || campo === "NOME" || campo === "CAMISA" };
+    setOrdemElenco(novo);
+    setElenco(ordenarElencoLista(elenco, novo));
+  }
 
   useEffect(() => {
     supabase.from("clubes").select("id, nome").order("nome").then(({ data }) => {
@@ -149,7 +169,16 @@ export default function FichaClubePage() {
           </div>
         </div>
         <table className="w-full text-left border-collapse">
-          <thead><tr className="bg-[#001a33] text-[#ffd700]"><th className="p-1">Pos</th><th className="p-1">#</th><th className="p-1">Atleta</th><th className="p-1">Idade</th><th className="p-1">J (Sem)</th><th className="p-1">G (Sem)</th></tr></thead>
+          <thead>
+            <tr className="bg-[#001a33] text-[#ffd700]">
+              <th onClick={() => clicarOrdemElenco("POS")} className="p-1 cursor-pointer hover:underline">Pos ⇅</th>
+              <th onClick={() => clicarOrdemElenco("CAMISA")} className="p-1 cursor-pointer hover:underline"># ⇅</th>
+              <th onClick={() => clicarOrdemElenco("NOME")} className="p-1 cursor-pointer hover:underline">Atleta ⇅</th>
+              <th onClick={() => clicarOrdemElenco("IDADE")} className="p-1 cursor-pointer hover:underline">Idade ⇅</th>
+              <th onClick={() => clicarOrdemElenco("JOGOS")} className="p-1 cursor-pointer hover:underline">J (Sem) ⇅</th>
+              <th onClick={() => clicarOrdemElenco("GOLS")} className="p-1 cursor-pointer hover:underline">G (Sem) ⇅</th>
+            </tr>
+          </thead>
           <tbody>
             {elenco.map((a) => (
               <tr key={a.id} className="border-b border-[#004488]">
