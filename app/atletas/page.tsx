@@ -16,11 +16,19 @@ interface PassagemEdit {
 export default function BancoAtletasPage() {
   const [atletas, setAtletas] = useState<any[]>([]);
   const [clubes, setClubes] = useState<any[]>([]);
-  const [busca, setBusca] = useState("");
+    const [busca, setBusca] = useState("");
   const [filtroPos, setFiltroPos] = useState("TODAS");
   const [filtroStatus, setFiltroStatus] = useState("TODOS");
   const [anoFiltro, setAnoFiltro] = useState(2000);
   const [semestreFiltro, setSemestreFiltro] = useState<1 | 2>(1);
+  const [ordemLista, setOrdemLista] = useState<{ campo: string; asc: boolean }>({ campo: "NOME", asc: true });
+
+  function clicarOrdemLista(campo: string) {
+    setOrdemLista((prev) => ({
+      campo,
+      asc: prev.campo === campo ? !prev.asc : true,
+    }));
+  }
 
   const [nome, setNome] = useState("");
   const [anoNasc, setAnoNasc] = useState(1978);
@@ -353,18 +361,35 @@ export default function BancoAtletasPage() {
     return ` ${mapa[sigla] || `(${sigla})`}`;
   }
 
-  const filtrados = atletas.filter((a) => {
-    const q = busca.toLowerCase().trim();
-    const matchOrig = a.nome.toLowerCase().includes(q);
-    const matchPar = a.paralelos_70?.some((p: any) => p.nome_paralelo_70.toLowerCase().includes(q));
-    const matchPos = filtroPos === "TODAS" || a.posicao_principal === filtroPos;
-    const passagemAtual = a.carreiras_semestrais?.find((c: any) => c.ano === anoFiltro && c.semestre === semestreFiltro);
-    const matchStatus =
-      filtroStatus === "TODOS" ||
-      (filtroStatus === "SEM_CLUBE" && !passagemAtual) ||
-      (filtroStatus === "COM_CLUBE" && Boolean(passagemAtual));
-    return (matchOrig || matchPar) && matchPos && matchStatus;
-  });
+    const ORDEM_POS_MAP: Record<string, number> = { G: 1, LD: 2, Z: 3, LE: 4, V: 5, MC: 6, M: 7, A: 8 };
+
+  const filtrados = atletas
+    .filter((a) => {
+      const q = busca.toLowerCase().trim();
+      const matchOrig = a.nome.toLowerCase().includes(q);
+      const matchPar = a.paralelos_70?.some((p: any) => p.nome_paralelo_70.toLowerCase().includes(q));
+      const matchPos = filtroPos === "TODAS" || a.posicao_principal === filtroPos;
+      const passagemAtual = a.carreiras_semestrais?.find((c: any) => c.ano === anoFiltro && c.semestre === semestreFiltro);
+      const matchStatus =
+        filtroStatus === "TODOS" ||
+        (filtroStatus === "SEM_CLUBE" && !passagemAtual) ||
+        (filtroStatus === "COM_CLUBE" && Boolean(passagemAtual));
+      return (matchOrig || matchPar) && matchPos && matchStatus;
+    })
+    .sort((a, b) => {
+      let res = 0;
+      if (ordemLista.campo === "POS") res = (ORDEM_POS_MAP[a.posicao_principal] || 9) - (ORDEM_POS_MAP[b.posicao_principal] || 9);
+      else if (ordemLista.campo === "IDADE") res = (b.ano_nascimento || 0) - (a.ano_nascimento || 0);
+      else if (ordemLista.campo === "CLUBE") {
+        const cA = a.carreiras_semestrais?.find((c: any) => c.ano === anoFiltro && c.semestre === semestreFiltro)?.clubes?.nome || "zzz";
+        const cB = b.carreiras_semestrais?.find((c: any) => c.ano === anoFiltro && c.semestre === semestreFiltro)?.clubes?.nome || "zzz";
+        res = cA.localeCompare(cB);
+      } else {
+        res = (a.nome || "").localeCompare(b.nome || "");
+      }
+      return ordemLista.asc ? res : -res;
+    });
+
 
   return (
     <div className="space-y-3 text-xs">
@@ -559,12 +584,12 @@ export default function BancoAtletasPage() {
         </div>
 
         <table className="w-full text-left border-collapse">
-          <thead>
+                    <thead>
             <tr className="bg-[#001a33] text-[#ffd700]">
-              <th className="p-1.5">Pos</th>
-              <th className="p-1.5">Atleta (🔴 Base 70s / 🔵 Paralelo)</th>
-              <th className="p-1.5 text-center">Idade ({anoFiltro}-S{semestreFiltro})</th>
-              <th className="p-1.5">Clube ({anoFiltro}-S{semestreFiltro})</th>
+              <th onClick={() => clicarOrdemLista("POS")} className="p-1.5 cursor-pointer hover:underline">Pos ⇅</th>
+              <th onClick={() => clicarOrdemLista("NOME")} className="p-1.5 cursor-pointer hover:underline">Atleta (🔴 Base 70s / 🔵 Paralelo) ⇅</th>
+              <th onClick={() => clicarOrdemLista("IDADE")} className="p-1.5 text-center cursor-pointer hover:underline">Idade ({anoFiltro}-S{semestreFiltro}) ⇅</th>
+              <th onClick={() => clicarOrdemLista("CLUBE")} className="p-1.5 cursor-pointer hover:underline">Clube ({anoFiltro}-S{semestreFiltro}) ⇅</th>
               <th className="p-1.5 text-right">Ações</th>
             </tr>
           </thead>
