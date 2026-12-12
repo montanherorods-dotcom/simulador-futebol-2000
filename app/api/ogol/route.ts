@@ -33,8 +33,6 @@ function extrairElencoOgol(linhas: string[], urlRef: string) {
   const idxElenco = linhas.findIndex((l) => l.toLowerCase() === "elenco");
   const anoM = linhas.slice(0, 60).find((l) => /^(19[5-9]\d|20[0-2]\d)$/.test(l)) || urlRef.match(/epoca_id=(\d+)/)?.[1];
   const anoRealElenco = anoM ? (anoM.length === 4 ? Number(anoM) : 1900 + Number(anoM) - 29) : 1970;
-
-  // Tenta detectar o nome do clube logo antes do ano no topo da página
   const idxAnoTopo = linhas.slice(0, 60).findIndex((l) => /^(19[5-9]\d|20[0-2]\d)$/.test(l));
   const clubeNome = idxAnoTopo > 0 ? linhas[idxAnoTopo - 1] : "";
 
@@ -52,7 +50,6 @@ function extrairElencoOgol(linhas: string[], urlRef: string) {
     if (/^(meias?|médios?|volantes?)$/i.test(l)) { posAtual = { principal: "MC", detalhada: "M C" }; continue; }
     if (/^(atacantes?|avançados?)$/i.test(l)) { posAtual = { principal: "A", detalhada: "PL (C)" }; continue; }
 
-    // Padrão exato do oGol: Linha i = Camisa ("-" ou número), Linha i+1 = Nome, Linha i+2 = "XX anos"
     const prox1 = linhas[i + 1] || "";
     const prox2 = linhas[i + 2] || "";
     const idadeM = prox2.match(/^([1-4]\d)\s*anos$/i);
@@ -79,50 +76,89 @@ function extrairElencoOgol(linhas: string[], urlRef: string) {
 
   return { tipo: "ELENCO", clubeNome, anoSimulacao: anoRealElenco + 30, elenco };
 }
-function extrairTextoPuro(texto: string, urlRef: string) {
-  const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const temElenco = linhas.some((l) => l.toLowerCase() === "elenco");
+function extrairJogadorOgol(linhas: string[]) {
+  const idxDados = linhas.findIndex((l) => l.toUpperCase() === "DADOS PESSOAIS");
+  const idxNomeLabel = linhas.findIndex((l, i) => i > idxDados && l === "Nome");
+  const nomeRaw = idxNomeLabel >= 0 && linhas[idxNomeLabel + 1] ? linhas[idxNomeLabel + 1] : linhas[0] || "Atleta oGol";
 
-  if (temElenco || urlRef.includes("/equipe/")) {
-    return extrairElencoOgol(linhas, urlRef);
-  }
+  const idxNascLabel = linhas.findIndex((l, i) => i > idxDados && l.startsWith("Data de Nascimento"));
+  const nascStr = idxNascLabel >= 0 ? linhas[idxNascLabel + 1] || "" : "";
+  const anoNascReal = Number((nascStr.match(/\b(19\d\d|20\d\d)\b/) || [])[1] || 1948);
 
-  // Modo Jogador Individual
-  const idxDados = linhas.findIndex((l) => /dados pessoais|data de nascimento|nacionalidade/i.test(l));
-  const nomeRaw = idxDados > 0 ? linhas[idxDados - 1] : linhas[0] || "Atleta oGol";
-  const nascM = texto.match(/(?:Data de nascimento|Nascimento)[\s\S]{0,80}?(\d{4})/i);
-  const anoNascReal = nascM ? Number(nascM[1]) : 1948;
-  const nacM = texto.match(/(?:Nacionalidade|País)[\s\S]{0,80}?\b(Brasil|Argentina|Uruguai|Paraguai|Colômbia|Chile|Portugal|Espanha|Itália|França|Alemanha|Inglaterra|Holanda|Japão)\b/i);
-  const posM = texto.match(/(?:Posição)[\s\S]{0,80}?\b(Goleiro|Guarda-Redes|Lateral Direito|Lateral Esquerdo|Zagueiro|Defensor|Defesa|Volante|Meia|Médio|Atacante|Avançado|Ponta)\b/i);
-  const pos = posM ? mapearPosicao(posM[1]) : { principal: "MC", detalhada: "M C" };
+  const idxNacLabel = linhas.findIndex((l, i) => i > idxDados && l === "Nacionalidade");
+  const nacStr = idxNacLabel >= 0 ? linhas[idxNacLabel + 1] || "Brasil" : "Brasil";
 
-  const historicoBruto: { anoReal: number; clube: string; jogos: number; obs: string }[] = [];
-  for (let i = 0; i < linhas.length; i++) {
-    const l = linhas[i];
-    const anoM = l.match(/\b(19[6-9]\d)\b/);
-    if (!anoM) continue;
-    const partes = l.split(/\t+|\s{2,}/).map((p) => p.trim()).filter(Boolean);
-    let clube = partes.find((p) => !/^\d+$/.test(p) && !p.includes(anoM[1]) && p.length >= 3 && !/brasil|empr/i.test(p));
-    if (!clube && linhas[i + 1] && !/^\d+$/.test(linhas[i + 1]) && linhas[i + 1].length >= 3) {
-      clube = linhas[i + 1];
-    }
-    const nums = (partes.concat([linhas[i + 1] || "", linhas[i + 2] || ""])).map(Number).filter((n) => !isNaN(n) && n >= 0 && n < 120);
-    if (clube && !/brasil|jogos|gols|época/i.test(clube)) {
-      historicoBruto.push({ anoReal: Number(anoM[1]), clube, jogos: nums[0] ?? 1, obs: /empr/i.test(l) ? "Empréstimo" : "" });
+  const idxPosLabel = linhas.findIndex((l, i) => i > idxDados && l === "Posição");
+  const posStr = idxPosLabel >= 0 ? `${linhas[idxPosLabel + 1] || ""} ${linhas[idxPosLabel + 2] || ""}` : "Meia";
+  const pos = mapearPosicao(posStr);
+
+  // Lê a tabela "Histórico" -> "TEMPORADA EQUIPE J G ASS"
+  const idxHist = linhas.findIndex((l) => l === "Histórico");
+  const idxTransf = linhas.findIndex((l, i) => i > idxHist && l === "Transferências");
+  const fimHist = idxTransf > idxHist ? idxTransf : linhas.length;
+
+  const historicoBruto: { anoReal: number; clube: string; origem: string; jogos: number; gols: number; obs: string }[] = [];
+  let anoCorrente = 0;
+
+  if (idxHist >= 0) {
+    for (let i = idxHist + 1; i < fimHist; i++) {
+      const l = linhas[i];
+      if (/^(19[6-9]\d|20[0-2]\d)$/.test(l)) {
+        anoCorrente = Number(l);
+        continue;
+      }
+      if (!anoCorrente || anoCorrente < 1970) continue;
+      if (l.startsWith("[") || l === "D" || l === "Futebol" || l.startsWith("TEMPORADA")) continue;
+
+      // Ex: "Bahia\t-\t-\t-" ou "Coritiba(E)" seguido de "[Santos]" na próxima linha
+      const cols = l.split(/\t+/).map((c) => c.trim()).filter(Boolean);
+      if (cols.length === 0) continue;
+
+      let clubeRaw = cols[0];
+      const isEmp = /\(E\)/i.test(clubeRaw);
+      clubeRaw = clubeRaw.replace(/\(E\)/gi, "").trim();
+
+      let origem = "";
+      if (linhas[i + 1]?.startsWith("[") && linhas[i + 1]?.endsWith("]")) {
+        origem = linhas[i + 1].slice(1, -1).trim();
+        i += 1;
+      }
+
+      const jogos = Number(cols[1]) || 0;
+      const gols = Number(cols[2]) || 0;
+
+      if (clubeRaw.length >= 2 && !/^brasil$/i.test(clubeRaw)) {
+        historicoBruto.push({
+          anoReal: anoCorrente,
+          clube: clubeRaw,
+          origem,
+          jogos,
+          gols,
+          obs: isEmp || origem ? "Empréstimo" : "",
+        });
+      }
     }
   }
 
   return {
     tipo: "JOGADOR",
     atleta: {
-      nome: nomeRaw.split("::")[0].trim(),
+      nome: nomeRaw.trim(),
       ano_nascimento: anoNascReal + 30,
-      nacionalidade: nacM ? mapearPais(nacM[1]) : "BRA",
+      nacionalidade: mapearPais(nacStr),
       posicao_principal: pos.principal,
       posicoes_detalhadas: { texto: pos.detalhada },
       historicoBruto,
     },
   };
+}
+
+function extrairTextoPuro(texto: string, urlRef: string) {
+  const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (linhas.some((l) => l.toLowerCase() === "elenco") || urlRef.includes("/equipe/")) {
+    return extrairElencoOgol(linhas, urlRef);
+  }
+  return extrairJogadorOgol(linhas);
 }
 
 export async function POST(req: NextRequest) {
