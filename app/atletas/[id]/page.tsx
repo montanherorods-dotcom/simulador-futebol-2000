@@ -289,6 +289,134 @@ export default function FichaAtletaPage() {
     await supabase.from("paralelos_70").insert({ atleta_id: atletaId, nome_paralelo_70: nomePar70.trim(), ano: anoPar, semestre: semPar, clube_id: clubeParId });
     setNomePar70(""); carregarTudo();
   }
+    if (!atleta) return <p className="text-[#ffd700] p-4">Carregando...</p>;
+  const travado = atleta.posicao_principal === "G";
+
+  return (
+    <div className="space-y-3 text-xs">
+      <div className="elifoot-box p-3 space-y-2">
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h1 className="text-lg font-bold text-[#ffd700]">{atleta.nome} {atleta.nacionalidade !== "BRA" ? `(${atleta.nacionalidade})` : ""}</h1>
+            <p>Idade (2000-S1): <b>{2000 - atleta.ano_nascimento - 1} anos</b></p>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={excluirAtletaFicha} className="bg-[#7f1d1d] text-white px-3 py-1 font-bold">🗑️ Excluir Atleta</button>
+            <a href="/atletas" className="elifoot-btn">← Voltar</a>
+          </div>
+        </div>
+        <div className="bg-[#001a33] p-2 border border-[#004488] flex flex-wrap items-center gap-2">
+          <input type="text" value={nomeEdit} onChange={(e) => setNomeEdit(e.target.value)} className="bg-white text-black px-2 py-0.5 font-bold flex-1 min-w-[160px]" />
+          <label className="flex items-center gap-1">Nasc:
+            <input type="number" value={anoNascEdit} onChange={(e) => setAnoNascEdit(Number(e.target.value))} className="bg-white text-black px-2 py-0.5 w-20 font-bold" />
+          </label>
+          <label className="flex items-center gap-1">País:
+            <input type="text" value={nacEdit} onChange={(e) => setNacEdit(e.target.value)} maxLength={3} className="bg-white text-black px-2 py-0.5 w-14 uppercase font-bold" />
+          </label>
+          <label className="flex items-center gap-1">Posição:
+            <select value={posPrincipalEdit} onChange={(e) => setPosPrincipalEdit(e.target.value)} className="bg-white text-black px-2 py-0.5 font-bold">
+              {POSICOES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={salvarDadosAtleta} className="elifoot-btn">💾 Salvar Dados</button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="elifoot-box p-3 space-y-2">
+          <h3 className="text-[#ffd700] font-bold">POSICIONAMENTO DETALHADO</h3>
+          <div className="flex gap-2 flex-wrap">
+            {SETORES.map((s) => (
+              <label key={s} className="bg-[#001a33] px-2 py-1"><input type="checkbox" disabled={travado} checked={setoresSel.includes(s)} onChange={(e) => setSetoresSel(e.target.checked ? [...setoresSel, s] : setoresSel.filter((x) => x !== s))} /> {s}</label>
+            ))}
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {LADOS.map((l) => (
+              <label key={l} className="bg-[#001a33] px-2 py-1"><input type="checkbox" disabled={travado} checked={travado ? l === "C" : ladosSel.includes(l)} onChange={(e) => setLadosSel(e.target.checked ? [...ladosSel, l] : ladosSel.filter((x) => x !== l))} /> {l}</label>
+            ))}
+          </div>
+          <button onClick={salvarTatica} className="elifoot-btn">Salvar Tática</button>
+        </div>
+
+        <div className="elifoot-box p-3 space-y-2">
+          <h3 className="text-[#ffd700] font-bold">PROFICIÊNCIA (0 A 20)</h3>
+          <div className="grid grid-cols-4 gap-1">
+            {POSICOES.map((p) => (
+              <div key={p} className="bg-[#001a33] p-1 flex justify-between">
+                <span>{p}</span>
+                <input type="number" min={0} max={20} value={proficiencia[p] ?? (p === atleta.posicao_principal ? 20 : 0)} onChange={(e) => setProficiencia({ ...proficiencia, [p]: Number(e.target.value) })} className="bg-white text-black w-10 text-center" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="elifoot-box p-3 space-y-2">
+        <h3 className="text-[#ffd700] font-bold">🔄 PARALELOS 70s & OGOL (+30 ANOS)</h3>
+        <form onSubmit={addParalelo} className="flex flex-wrap gap-2">
+          <input placeholder="Nome 70s" value={nomePar70} onChange={(e) => setNomePar70(e.target.value)} className="bg-white text-black px-2 py-1" />
+          <input type="number" value={anoPar} onChange={(e) => setAnoPar(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-16" />
+          <select value={semPar} onChange={(e) => setSemPar(Number(e.target.value))} className="bg-white text-black px-2 py-1"><option value={1}>S1</option><option value={2}>S2</option></select>
+          <select value={clubeParId} onChange={(e) => setClubeParId(Number(e.target.value))} className="bg-white text-black px-2 py-1">{clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+          <button type="submit" className="elifoot-btn">Vincular</button>
+        </form>
+        <div className="flex gap-2 flex-wrap">{paralelos.map((p) => <span key={p.id} className="bg-[#001a33] px-2 py-1 text-[#3399ff]">{p.ano}-S{p.semestre}: {p.nome_paralelo_70}</span>)}</div>
+        <div className="flex gap-2">
+          <textarea rows={2} placeholder="Cole aqui a URL do jogador ou Ctrl+A / Ctrl+C da página inteira no oGol..." value={textoOgol} onChange={(e) => setTextoOgol(e.target.value)} className="bg-white text-black px-2 py-1 flex-1" />
+          <button type="button" onClick={lerTextoOgol} className="elifoot-btn">📥 Ler oGol</button>
+        </div>
+        {alerta3Clubes.map((a, i) => <div key={i} className="bg-yellow-500 text-black font-bold p-1">{a}</div>)}
+        {previaOgol.length > 0 && (
+          <div className="bg-[#001a33] p-2 border border-[#ffd700] space-y-1">
+            <div className="flex justify-between items-center pb-1">
+              <span className="text-[#90ee90] font-bold">PRÉVIA DA CARREIRA (+30 ANOS):</span>
+              <button type="button" onClick={gravarPreviaOgol} className="elifoot-btn">💾 Gravar Carreira na Ficha</button>
+            </div>
+            {previaOgol.map((it, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 border-b border-[#004488] py-0.5">
+                <span className="font-bold text-[#ffd700]">{it.ano_paralelo}-S{it.semestre}</span>
+                <select value={it.clube_id} onChange={(e) => { const l = [...previaOgol]; l[i].clube_id = Number(e.target.value); setPreviaOgol(l); }} className={`px-1 py-0.5 font-bold ${it.clube_id === 0 ? "bg-gray-300 text-gray-800" : "bg-white text-black"}`}>
+                  <option value={0}>{it.clube_nome} (N/C)</option>
+                  {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+                <label className="flex items-center gap-1 text-[#ffd700]">
+                  <input type="checkbox" checked={it.tipo_vinculo === "EMPRESTIMO"} onChange={(e) => { const l = [...previaOgol]; l[i].tipo_vinculo = e.target.checked ? "EMPRESTIMO" : "DEFINITIVO"; setPreviaOgol(l); }} />
+                  emp
+                </label>
+                {it.tipo_vinculo === "EMPRESTIMO" && (
+                  <select value={it.origem_id || 0} onChange={(e) => { const l = [...previaOgol]; l[i].origem_id = Number(e.target.value) || null; setPreviaOgol(l); }} className="bg-white text-black px-1 py-0.5">
+                    <option value={0}>-- Clube Origem --</option>
+                    {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                  </select>
+                )}
+                <span className="text-[#f87171] font-bold">J:{it.jogos} G:{it.gols}</span>
+                <button type="button" onClick={() => setPreviaOgol(previaOgol.filter((_, idx) => idx !== i))} className="bg-[#7f1d1d] text-white px-1.5">✕</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="elifoot-box p-3 space-y-2">
+        <h3 className="text-[#ffd700] font-bold">📅 CARREIRA SEMESTRAL</h3>
+        <form onSubmit={adicionarPassagem} className="flex flex-wrap gap-2">
+          <input type="number" value={anoPass} onChange={(e) => setAnoPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-16" />
+          <select value={semPass} onChange={(e) => setSemPass(Number(e.target.value))} className="bg-white text-black px-2 py-1"><option value={1}>S1</option><option value={2}>S2</option></select>
+          <select value={clubeIdPass} onChange={(e) => setClubeIdPass(Number(e.target.value))} className="bg-white text-black px-2 py-1">{clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+          <input type="number" value={camisaPass} onChange={(e) => setCamisaPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-14" placeholder="#" />
+          <select value={vinculoPass} onChange={(e) => setVinculoPass(e.target.value)} className="bg-white text-black px-2 py-1">
+            <option value="DEFINITIVO">— (Normal)</option>
+            <option value="EMPRESTIMO">emp (Empréstimo)</option>
+          </select>
+          {vinculoPass === "EMPRESTIMO" && (
+            <select value={origemEmpId} onChange={(e) => setOrigemEmpId(Number(e.target.value))} className="bg-white text-black px-2 py-1">
+              <option value={0}>-- Clube que emprestou --</option>
+              {clubes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          )}
+          <input type="number" value={jogosPass} onChange={(e) => setJogosPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-14" placeholder="J" />
+          <input type="number" value={golsPass} onChange={(e) => setGolsPass(Number(e.target.value))} className="bg-white text-black px-2 py-1 w-14" placeholder="G" />
+          <button type="button" onClick={simularJG} className="elifoot-btn">🎲 J/G</button>
+
           <button type="submit" className="elifoot-btn">➕ Salvar</button>
         </form>
         <table className="w-full text-left border-collapse">
