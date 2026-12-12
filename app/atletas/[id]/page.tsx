@@ -131,17 +131,55 @@ export default function FichaAtletaPage() {
     setJogosPass(j); setGolsPass(g);
   }
 
+    function normTxt(s: string) {
+    return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  }
+
   function buscarClubeIdPorNome(nomeRaw: string): number {
-    const limpo = nomeRaw.toLowerCase().trim();
+    const limpo = normTxt(nomeRaw);
+    if (!limpo) return 0;
+
     const salvo = typeof window !== "undefined" ? localStorage.getItem("de_para_clubes_ogol") : null;
     if (salvo) {
       const mapa = JSON.parse(salvo);
-      if (mapa[limpo]) return mapa[limpo];
+      for (const [orig, destId] of Object.entries(mapa)) {
+        if (normTxt(orig) === limpo) return Number(destId);
+      }
     }
-    const exato = clubes.find((c) => c.nome.toLowerCase().trim() === limpo);
+
+    const aliasesOgol: Record<string, string> = {
+      "america-rj": "américa-rj",
+      "america-mg": "américa mineiro",
+      "america-sp": "américa-sp",
+      "america-rn": "américa-rn",
+      "atletico-mg": "atlético mineiro",
+      "atletico-pr": "athletico paranaense",
+      "athletico-pr": "athletico paranaense",
+      "atletico-go": "atlético goianiense",
+      "botafogo-rj": "botafogo",
+      "botafogo-sp": "botafogo-sp",
+      "botafogo-pb": "botafogo-pb",
+      "vasco": "vasco da gama",
+      "sport": "sport recife",
+      "operario-ms": "operário-ms",
+      "operario-pr": "operário ferroviário",
+      "ferroviario-ce": "ferroviário",
+      "abc-rn": "abc",
+      "crb-al": "crb",
+      "csa-al": "csa",
+    };
+    const alvoAlias = aliasesOgol[limpo] || limpo;
+
+    const exato = clubes.find((c) => normTxt(c.nome) === alvoAlias);
     if (exato) return exato.id;
-    const parcial = clubes.find((c) => c.nome.toLowerCase().includes(limpo) || limpo.includes(c.nome.toLowerCase()));
-    return parcial ? parcial.id : clubes[0]?.id || 0;
+
+    const temUf = /-(rj|sp|mg|rs|pr|sc|ba|pe|ce|go|pa|ms|mt|al|rn|pb|se|pi|ma|am|es|df)$/.test(alvoAlias);
+    if (!temUf) {
+      const parcial = clubes.find((c) => normTxt(c.nome).startsWith(alvoAlias));
+      if (parcial) return parcial.id;
+    }
+
+    return 0;
   }
 
   async function lerTextoOgol() {
@@ -165,8 +203,9 @@ export default function FichaAtletaPage() {
         ano_paralelo: anoP,
         clube_nome: h.clube,
         clube_id: buscarClubeIdPorNome(h.clube),
+        origem_nome: h.origem || "",
         origem_id: h.origem ? buscarClubeIdPorNome(h.origem) : null,
-        tipo_vinculo: h.obs === "Empréstimo" ? "EMPRESTIMO" : "DEFINITIVO",
+        tipo_vinculo: h.obs === "S20" ? "BASE" : h.obs === "Empréstimo" || h.origem ? "EMPRESTIMO" : "DEFINITIVO",
         jogos: h.jogos,
         gols: h.gols,
       });
