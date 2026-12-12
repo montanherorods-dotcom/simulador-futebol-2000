@@ -124,14 +124,18 @@ function extrairJogadorOgol(linhas: string[]) {
 
       let clubeRaw = cols[0];
       const isEmp = /\(E\)/i.test(clubeRaw);
-      clubeRaw = clubeRaw.replace(/\(E\)/gi, "").trim();
+      let colchete = "";
+      const empInline = clubeRaw.match(/\[([^\]]+)\]/);
+      if (empInline) colchete = empInline[1].trim();
+      clubeRaw = clubeRaw.replace(/\(E\)/gi, "").replace(/\[[^\]]+\]/g, "").trim();
 
-      let origem = "";
-      if (linhas[i + 1]?.startsWith("[") && linhas[i + 1]?.endsWith("]")) {
-        origem = linhas[i + 1].slice(1, -1).trim();
+      if (!colchete && linhas[i + 1]?.trim().startsWith("[") && linhas[i + 1]?.trim().endsWith("]")) {
+        colchete = linhas[i + 1].trim().slice(1, -1).trim();
         i += 1;
       }
 
+      const isS20 = /^s\d{2}$|^sub-?\d{2}$/i.test(colchete);
+      const origem = isS20 ? "" : colchete;
       const jogos = Number(cols[1]) || 0;
       const gols = Number(cols[2]) || 0;
 
@@ -142,9 +146,10 @@ function extrairJogadorOgol(linhas: string[]) {
           origem,
           jogos,
           gols,
-          obs: isEmp || origem ? "Empréstimo" : "",
+          obs: isS20 ? "S20" : isEmp || origem ? "Empréstimo" : "",
         });
       }
+
     }
   }
 
