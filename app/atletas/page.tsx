@@ -28,7 +28,8 @@ export default function BancoAtletasPage() {
   const [carreiraEdit, setCarreiraEdit] = useState<PassagemEdit[]>([]);
   const [avisosOgol, setAvisosOgol] = useState<string[]>([]);
 
-  const [urlOgol, setUrlOgol] = useState("");
+   const [urlOgol, setUrlOgol] = useState("");
+  const [textoColadoOgol, setTextoColadoOgol] = useState("");
   const [carregandoOgol, setCarregandoOgol] = useState(false);
   const [loteElenco, setLoteElenco] = useState<any[]>([]);
   const [clubeLoteId, setClubeLoteId] = useState<number>(0);
@@ -86,7 +87,7 @@ export default function BancoAtletasPage() {
   }
   async function importarDaUrlOgol(urlCustom?: string) {
     const alvo = (urlCustom || urlOgol).trim();
-    if (!alvo) return;
+    if (!alvo && !textoColadoOgol.trim()) return;
     setCarregandoOgol(true);
     setAvisosOgol([]);
 
@@ -94,7 +95,7 @@ export default function BancoAtletasPage() {
       const res = await fetch("/api/ogol", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: alvo }),
+        body: JSON.stringify({ url: alvo, textoColado: textoColadoOgol }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -324,6 +325,13 @@ export default function BancoAtletasPage() {
             {carregandoOgol ? "Lendo oGol..." : "📥 Extrair Dados do oGol"}
           </button>
         </div>
+        <textarea
+          rows={2}
+          placeholder="Plano B (se o oGol bloquear 403): abra a página do jogador ou elenco no navegador, aperte Ctrl+A, Ctrl+C e cole aqui..."
+          value={textoColadoOgol}
+          onChange={(e) => setTextoColadoOgol(e.target.value)}
+          className="bg-white text-black px-2 py-1 w-full text-[11px]"
+        />
 
         <div className="bg-[#001a33] p-2 border border-[#004488] flex flex-wrap items-center gap-2">
           <span className="text-[#90ee90] font-bold">🔀 De-Para Automático:</span>
