@@ -69,27 +69,52 @@ export default function Home() {
     if (resJogos.data) {
       setTodosJogosEdicao(resJogos.data);
       const daData = resJogos.data.filter((j) => j.data_calendario === dataAtual);
-      const idsCartasUsadas = daData.flatMap((j) => [j.excel_mandante_id, j.excel_visitante_id]).filter(Boolean);
-      let mapaCartas = new Map<number, string>();
-      if (idsCartasUsadas.length > 0) {
-        const { data: cartasData } = await supabase.from("fila_excel_70").select("id, autores_gols_raw").in("id", idsCartasUsadas);
-        (cartasData || []).forEach((c: any) => mapaCartas.set(c.id, c.autores_gols_raw || ""));
-      }
-      const parseRaw = (raw: string) =>
-        !raw ? [] : raw.replace(/\s+e\s+/gi, ",").split(",").map((n) => n.trim()).filter(Boolean).map((nome) => ({
-          nome_exibicao: nome,
-          tipo: /\(contra\)/i.test(nome) ? "AMARELO" : "VERMELHO",
-        }));
 
-      setPartidas(
-        daData.map((j) => ({
-          ...j,
-          gols_m_edit: j.gols_mandante ?? "",
-          gols_v_edit: j.gols_visitante ?? "",
-          arts_m: j.excel_mandante_id ? parseRaw(mapaCartas.get(j.excel_mandante_id) || "") : [],
-          arts_v: j.excel_visitante_id ? parseRaw(mapaCartas.get(j.excel_visitante_id) || "") : [],
-        }))
+      // Se já calculamos a prévia da Data inteira, aproveita os placares e autores já calculados para este campeonato!
+      const previaDestaComp = (todasPartidasDataPrevia || []).filter(
+        (p: any) => p.edicao_id === idEd && p.data_calendario === dataAtual
       );
+
+      if (previaDestaComp.length > 0) {
+        setPartidas(previaDestaComp);
+        if (resTab.data) {
+          const copiaTab = resTab.data.map((row: any, idx: number) => ({ ...row, pos_antes: idx + 1 }));
+          for (const p of previaDestaComp) {
+            const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
+            const rowM = copiaTab.find((r: any) => r.clube_id === p.mandante_id);
+            const rowV = copiaTab.find((r: any) => r.clube_id === p.visitante_id);
+            if (rowM && rowV && !isNaN(gm) && !isNaN(gv)) {
+              rowM.jogos += 1; rowV.jogos += 1; rowM.gols_pro += gm; rowM.gols_contra += gv; rowV.gols_pro += gv; rowV.gols_contra += gm;
+              if (gm > gv) { rowM.pontos += 3; rowM.vitorias += 1; rowV.derrotas += 1; }
+              else if (gv > gm) { rowV.pontos += 3; rowV.vitorias += 1; rowM.derrotas += 1; }
+              else { rowM.pontos += 1; rowV.pontos += 1; rowM.empates += 1; rowV.empates += 1; }
+            }
+          }
+          setTabelaPrevia(ordenarTabela(copiaTab));
+        }
+      } else {
+        const idsCartasUsadas = daData.flatMap((j) => [j.excel_mandante_id, j.excel_visitante_id]).filter(Boolean);
+        let mapaCartas = new Map<number, string>();
+        if (idsCartasUsadas.length > 0) {
+          const { data: cartasData } = await supabase.from("fila_excel_70").select("id, autores_gols_raw").in("id", idsCartasUsadas);
+          (cartasData || []).forEach((c: any) => mapaCartas.set(c.id, c.autores_gols_raw || ""));
+        }
+        const parseRaw = (raw: string) =>
+          !raw ? [] : raw.replace(/\s+e\s+/gi, ",").split(",").map((n) => n.trim()).filter(Boolean).map((nome) => ({
+            nome_exibicao: nome,
+            tipo: /\(contra\)/i.test(nome) ? "AMARELO" : "VERMELHO",
+          }));
+
+        setPartidas(
+          daData.map((j) => ({
+            ...j,
+            gols_m_edit: j.gols_mandante ?? "",
+            gols_v_edit: j.gols_visitante ?? "",
+            arts_m: j.excel_mandante_id ? parseRaw(mapaCartas.get(j.excel_mandante_id) || "") : [],
+            arts_v: j.excel_visitante_id ? parseRaw(mapaCartas.get(j.excel_visitante_id) || "") : [],
+          }))
+        );
+      }
     }
   }
 
@@ -164,12 +189,12 @@ export default function Home() {
       "Grêmio", "Internacional", "Cruzeiro", "Atlético Mineiro"
     ];
 
-    // Busca TODAS as partidas desta data em todas as competições
+    // Busca TODAS as partidas desta data em todas as competições (limit(2000) evita corte do Supabase em 1000 linhas)
     const [resJogosDia, resFila, resParalelos, resClubesElegiveis] = await Promise.all([
-      supabase.from("partidas").select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)").eq("data_calendario", dataAtual).order("id"),
-      supabase.from("fila_excel_70").select("*").eq("ano_simulacao", 2000).eq("consumido", false).gte("data_origem", minDataSem).lte("data_origem", maxDataSem).order("data_origem"),
-      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").eq("ano", 2000).eq("semestre", semestre),
-      supabase.from("clubes").select("id, nome, ranking_nacional"),
+      supabase.from("partidas").select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)").eq("data_calendario", dataAtual).order("id").limit(2000),
+      supabase.from("fila_excel_70").select("*").eq("ano_simulacao", 2000).eq("consumido", false).gte("data_origem", minDataSem).lte("data_origem", maxDataSem).order("data_origem", { ascending: true }).limit(2000),
+      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").eq("ano", 2000).eq("semestre", semestre).limit(2000),
+      supabase.from("clubes").select("id, nome, ranking_nacional").limit(1000),
     ]);
 
     const idsElegiveisExcel = new Set(
