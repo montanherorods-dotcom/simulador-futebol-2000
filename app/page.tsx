@@ -60,60 +60,66 @@ export default function Home() {
     }
 
     setEdicaoId(ed.id);
+    setPartidas([]);
+    setTabelaPrevia(null);
     const [resClassif, resJogos] = await Promise.all([
       supabase.from("classificacoes").select("*, clubes(id, nome, sigla, forca_atual, ranking_nacional)").eq("edicao_id", ed.id),
       supabase.from("partidas").select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)").eq("edicao_id", ed.id).order("data_calendario").order("id"),
     ]);
 
-    if (resClassif.data) setTabela(ordenarTabela(resClassif.data, { campo: "PADRAO", asc: false }));
+    const tabBase = resClassif.data ? ordenarTabela(resClassif.data) : [];
+    setTabela(tabBase);
+
     if (resJogos.data) {
       setTodosJogosEdicao(resJogos.data);
       const daData = resJogos.data.filter((j) => j.data_calendario === dataAtual);
-
-      // Se já calculamos a prévia da Data inteira, aproveita os placares e autores já calculados para este campeonato!
-      const previaDestaComp = (todasPartidasDataPrevia || []).filter(
-        (p: any) => p.edicao_id === edicaoId && p.data_calendario === dataAtual
+      const mapaPreviaDia = new Map(
+        (todasPartidasDataPrevia || [])
+          .filter((p: any) => p.data_calendario === dataAtual)
+          .map((p: any) => [p.id, p])
       );
 
-      if (previaDestaComp.length > 0) {
-        setPartidas(previaDestaComp);
-        if (resClassif.data) {
-          const copiaTab = resClassif.data.map((row: any, idx: number) => ({ ...row, pos_antes: idx + 1 }));
-          for (const p of previaDestaComp) {
-            const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
-            const rowM = copiaTab.find((r: any) => r.clube_id === p.mandante_id);
-            const rowV = copiaTab.find((r: any) => r.clube_id === p.visitante_id);
-            if (rowM && rowV && !isNaN(gm) && !isNaN(gv)) {
-              rowM.jogos += 1; rowV.jogos += 1; rowM.gols_pro += gm; rowM.gols_contra += gv; rowV.gols_pro += gv; rowV.gols_contra += gm;
-              if (gm > gv) { rowM.pontos += 3; rowM.vitorias += 1; rowV.derrotas += 1; }
-              else if (gv > gm) { rowV.pontos += 3; rowV.vitorias += 1; rowM.derrotas += 1; }
-              else { rowM.pontos += 1; rowV.pontos += 1; rowM.empates += 1; rowV.empates += 1; }
-            }
-          }
-          setTabelaPrevia(ordenarTabela(copiaTab));
-        }
-      } else {
-        const idsCartasUsadas = daData.flatMap((j) => [j.excel_mandante_id, j.excel_visitante_id]).filter(Boolean);
-        let mapaCartas = new Map<number, string>();
-        if (idsCartasUsadas.length > 0) {
-          const { data: cartasData } = await supabase.from("fila_excel_70").select("id, autores_gols_raw").in("id", idsCartasUsadas);
-          (cartasData || []).forEach((c: any) => mapaCartas.set(c.id, c.autores_gols_raw || ""));
-        }
-        const parseRaw = (raw: string) =>
-          !raw ? [] : raw.replace(/\s+e\s+/gi, ",").split(",").map((n) => n.trim()).filter(Boolean).map((nome) => ({
-            nome_exibicao: nome,
-            tipo: /\(contra\)/i.test(nome) ? "AMARELO" : "VERMELHO",
-          }));
+      const idsCartasUsadas = daData.flatMap((j) => [j.excel_mandante_id, j.excel_visitante_id]).filter(Boolean);
+      let mapaCartas = new Map<number, string>();
+      if (idsCartasUsadas.length > 0) {
+        const { data: cartasData } = await supabase.from("fila_excel_70").select("id, autores_gols_raw").in("id", idsCartasUsadas);
+        (cartasData || []).forEach((c: any) => mapaCartas.set(c.id, c.autores_gols_raw || ""));
+      }
+      const parseRaw = (raw: string) =>
+        !raw ? [] : raw.replace(/\s+e\s+/gi, ",").split(",").map((n) => n.trim()).filter(Boolean).map((nome) => ({
+          nome_exibicao: nome,
+          tipo: /\(contra\)/i.test(nome) ? "AMARELO" : "VERMELHO",
+        }));
 
-        setPartidas(
-          daData.map((j) => ({
-            ...j,
-            gols_m_edit: j.gols_mandante ?? "",
-            gols_v_edit: j.gols_visitante ?? "",
-            arts_m: j.excel_mandante_id ? parseRaw(mapaCartas.get(j.excel_mandante_id) || "") : [],
-            arts_v: j.excel_visitante_id ? parseRaw(mapaCartas.get(j.excel_visitante_id) || "") : [],
-          }))
-        );
+      const listaFinal = daData.map((j) => {
+        const prev = mapaPreviaDia.get(j.id);
+        if (prev) return { ...j, gols_m_edit: prev.gols_m_edit, gols_v_edit: prev.gols_v_edit, excel_mandante_id: prev.excel_mandante_id, excel_visitante_id: prev.excel_visitante_id, arts_m: prev.arts_m || [], arts_v: prev.arts_v || [] };
+        return {
+          ...j,
+          gols_m_edit: j.gols_mandante ?? "",
+          gols_v_edit: j.gols_visitante ?? "",
+          arts_m: j.excel_mandante_id ? parseRaw(mapaCartas.get(j.excel_mandante_id) || "") : [],
+          arts_v: j.excel_visitante_id ? parseRaw(mapaCartas.get(j.excel_visitante_id) || "") : [],
+        };
+      });
+
+      setPartidas(listaFinal);
+
+      if (mapaPreviaDia.size > 0 && tabBase.length > 0) {
+        const copiaTab = tabBase.map((row: any, idx: number) => ({ ...row, pos_antes: idx + 1 }));
+        for (const p of listaFinal) {
+          if (p.gols_m_edit === "" || p.gols_v_edit === "") continue;
+          const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
+          const rowM = copiaTab.find((r: any) => r.clube_id === p.mandante_id);
+          const rowV = copiaTab.find((r: any) => r.clube_id === p.visitante_id);
+          if (rowM && rowV) {
+            rowM.jogos += 1; rowV.jogos += 1; rowM.gols_pro += gm; rowM.gols_contra += gv; rowV.gols_pro += gv; rowV.gols_contra += gm;
+            if (gm > gv) { rowM.pontos += 3; rowM.vitorias += 1; rowV.derrotas += 1; }
+            else if (gv > gm) { rowV.pontos += 3; rowV.vitorias += 1; rowM.derrotas += 1; }
+            else { rowM.pontos += 1; rowV.pontos += 1; rowM.empates += 1; rowV.empates += 1; }
+          }
+        }
+        setTabelaPrevia(ordenarTabela(copiaTab));
       }
     }
   }
