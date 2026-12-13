@@ -77,8 +77,8 @@ export default function Home() {
 
       if (previaDestaComp.length > 0) {
         setPartidas(previaDestaComp);
-        if (resTab.data) {
-          const copiaTab = resTab.data.map((row: any, idx: number) => ({ ...row, pos_antes: idx + 1 }));
+        if (resClassif.data) {
+          const copiaTab = resClassif.data.map((row: any, idx: number) => ({ ...row, pos_antes: idx + 1 }));
           for (const p of previaDestaComp) {
             const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
             const rowM = copiaTab.find((r: any) => r.clube_id === p.mandante_id);
