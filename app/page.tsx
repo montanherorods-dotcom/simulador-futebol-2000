@@ -19,6 +19,7 @@ export default function Home() {
   const [edicaoId, setEdicaoId] = useState<number | null>(null);
   const [tabela, setTabela] = useState<any[]>([]);
   const [tabelaPrevia, setTabelaPrevia] = useState<any[] | null>(null);
+  const [todasPartidasDataPrevia, setTodasPartidasDataPrevia] = useState<any[] | null>(null);
   const [partidas, setPartidas] = useState<any[]>([]);
   const [todosJogosEdicao, setTodosJogosEdicao] = useState<any[]>([]);
   const [cartasDisponiveis, setCartasDisponiveis] = useState<Record<number, any[]>>({});
@@ -68,7 +69,27 @@ export default function Home() {
     if (resJogos.data) {
       setTodosJogosEdicao(resJogos.data);
       const daData = resJogos.data.filter((j) => j.data_calendario === dataAtual);
-      setPartidas(daData.map((j) => ({ ...j, gols_m_edit: j.gols_mandante ?? "", gols_v_edit: j.gols_visitante ?? "" })));
+      const idsCartasUsadas = daData.flatMap((j) => [j.excel_mandante_id, j.excel_visitante_id]).filter(Boolean);
+      let mapaCartas = new Map<number, string>();
+      if (idsCartasUsadas.length > 0) {
+        const { data: cartasData } = await supabase.from("fila_excel_70").select("id, autores_gols_raw").in("id", idsCartasUsadas);
+        (cartasData || []).forEach((c: any) => mapaCartas.set(c.id, c.autores_gols_raw || ""));
+      }
+      const parseRaw = (raw: string) =>
+        !raw ? [] : raw.replace(/\s+e\s+/gi, ",").split(",").map((n) => n.trim()).filter(Boolean).map((nome) => ({
+          nome_exibicao: nome,
+          tipo: /\(contra\)/i.test(nome) ? "AMARELO" : "VERMELHO",
+        }));
+
+      setPartidas(
+        daData.map((j) => ({
+          ...j,
+          gols_m_edit: j.gols_mandante ?? "",
+          gols_v_edit: j.gols_visitante ?? "",
+          arts_m: j.excel_mandante_id ? parseRaw(mapaCartas.get(j.excel_mandante_id) || "") : [],
+          arts_v: j.excel_visitante_id ? parseRaw(mapaCartas.get(j.excel_visitante_id) || "") : [],
+        }))
+      );
     }
   }
 
@@ -133,7 +154,6 @@ export default function Home() {
   }
   async function calcularPreviaRodada() {
     setProcessando(true);
-    const idsClubes = partidas.flatMap((p) => [p.mandante_id, p.visitante_id]);
     const semestre = dataAtual <= 27 ? 1 : 2;
     const minDataSem = semestre === 1 ? 1 : 28;
     const maxDataSem = semestre === 1 ? 27 : 54;
@@ -144,9 +164,11 @@ export default function Home() {
       "Grêmio", "Internacional", "Cruzeiro", "Atlético Mineiro"
     ];
 
-    const [resFila, resParalelos, resClubesElegiveis] = await Promise.all([
-      supabase.from("fila_excel_70").select("*").in("clube_id", idsClubes).eq("ano_simulacao", 2000).eq("consumido", false).gte("data_origem", minDataSem).lte("data_origem", maxDataSem).order("data_origem"),
-      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").in("clube_id", idsClubes).eq("ano", 2000).eq("semestre", semestre),
+    // Busca TODAS as partidas desta data em todas as competições
+    const [resJogosDia, resFila, resParalelos, resClubesElegiveis] = await Promise.all([
+      supabase.from("partidas").select("*, mandante:mandante_id(id, nome, forca_atual), visitante:visitante_id(id, nome, forca_atual)").eq("data_calendario", dataAtual).order("id"),
+      supabase.from("fila_excel_70").select("*").eq("ano_simulacao", 2000).eq("consumido", false).gte("data_origem", minDataSem).lte("data_origem", maxDataSem).order("data_origem"),
+      supabase.from("paralelos_70").select("clube_id, nome_paralelo_70, atleta_id, atletas(nome)").eq("ano", 2000).eq("semestre", semestre),
       supabase.from("clubes").select("id, nome, ranking_nacional"),
     ]);
 
@@ -192,8 +214,15 @@ export default function Home() {
       return saida;
     };
 
-    const novaLista = [...partidas];
-    for (const p of novaLista) {
+    const mapaEditadosTela = new Map(partidas.map((p) => [p.id, p]));
+    const todosDia = (resJogosDia.data || []).map((j: any) => {
+      const edit = mapaEditadosTela.get(j.id);
+      const gmIni = edit && edit.gols_m_edit !== "" ? edit.gols_m_edit : (j.gols_mandante ?? "");
+      const gvIni = edit && edit.gols_v_edit !== "" ? edit.gols_v_edit : (j.gols_visitante ?? "");
+      return { ...j, gols_m_edit: gmIni, gols_v_edit: gvIni, arts_m: edit?.arts_m || [], arts_v: edit?.arts_v || [] };
+    });
+
+    for (const p of todosDia) {
       if (p.gols_m_edit === "") {
         const cartaM = puxarCartaJanela(p.mandante_id, "CASA");
         if (cartaM) { p.gols_m_edit = cartaM.gols_feitos; p.excel_mandante_id = cartaM.id; p.arts_m = resolver(cartaM.autores_gols_raw, p.mandante_id); }
@@ -205,7 +234,10 @@ export default function Home() {
         else { p.gols_v_edit = simularGols(p.visitante.forca_atual, p.mandante.forca_atual, p.rodada_fase?.includes("Neutro") ? "NEUTRO" : "FORA"); }
       }
     }
-    setPartidas(novaLista);
+
+    setTodasPartidasDataPrevia(todosDia);
+    const daCompAtual = todosDia.filter((p: any) => p.edicao_id === edicaoId);
+    setPartidas(daCompAtual);
 
     const gruposMataMata = [
       "Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca",
@@ -214,7 +246,7 @@ export default function Home() {
       "Playoff Série A x B"
     ];
     const copiaTabela = tabela.map((row, idx) => ({ ...row, pos_antes: idx + 1 }));
-    for (const p of novaLista) {
+    for (const p of daCompAtual) {
       if (gruposMataMata.includes(p.grupo)) continue;
       const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
       const rowM = copiaTabela.find((r) => r.clube_id === p.mandante_id);
@@ -231,25 +263,45 @@ export default function Home() {
   }
 
   async function confirmarRodada() {
-    if (!tabelaPrevia) return alert("Clique em 'Calcular Prévia' antes de confirmar!");
-    const novaTabela = [...tabelaPrevia];
-    const proximaData = dataAtual < 54 ? dataAtual + 1 : dataAtual;
-    const partidasSalvas = [...partidas];
+    if (!todasPartidasDataPrevia || todasPartidasDataPrevia.length === 0) {
+      return alert("Clique em 'Calcular Prévia' antes de confirmar a Data!");
+    }
+    setProcessando(true);
+    const mapaEditadosTela = new Map(partidas.map((p) => [p.id, p]));
+    const partidasSalvas = todasPartidasDataPrevia.map((p) => mapaEditadosTela.get(p.id) || p);
+    const edicoesAfetadas = Array.from(new Set(partidasSalvas.map((p) => p.edicao_id)));
 
-    setTabela(novaTabela);
-    setTabelaPrevia(null);
-    if (dataAtual < 54) setDataAtual(proximaData);
+    const { data: todasClassifAfetadas } = await supabase
+      .from("classificacoes")
+      .select("*")
+      .in("edicao_id", edicoesAfetadas);
+
+    const gruposMataMata = [
+      "Final", "Semifinal", "Final Taça Rio", "Final Taça Guanabara", "Final Carioca",
+      "Semifinal Acesso", "Playoff Descenso C", "Final Série C",
+      "16-avos", "Oitavas", "Quartas", "Playoff Acesso D", "Playoff Final C x D",
+      "Playoff Série A x B"
+    ];
+
+    const classifAtualizadas = (todasClassifAfetadas || []).map((r: any) => ({ ...r }));
+    for (const p of partidasSalvas) {
+      if (gruposMataMata.includes(p.grupo) || p.status === "CONFIRMADA") continue;
+      const gm = Number(p.gols_m_edit), gv = Number(p.gols_v_edit);
+      const rowM = classifAtualizadas.find((r) => r.edicao_id === p.edicao_id && r.clube_id === p.mandante_id);
+      const rowV = classifAtualizadas.find((r) => r.edicao_id === p.edicao_id && r.clube_id === p.visitante_id);
+      if (rowM && rowV) {
+        rowM.jogos += 1; rowV.jogos += 1; rowM.gols_pro += gm; rowM.gols_contra += gv; rowV.gols_pro += gv; rowV.gols_contra += gm;
+        if (gm > gv) { rowM.pontos += 3; rowM.vitorias += 1; rowV.derrotas += 1; }
+        else if (gv > gm) { rowV.pontos += 3; rowV.vitorias += 1; rowM.derrotas += 1; }
+        else { rowM.pontos += 1; rowV.pontos += 1; rowM.empates += 1; rowV.empates += 1; }
+      }
+    }
 
     const updatesPartidas = partidasSalvas.map((p) => ({
       id: p.id, edicao_id: p.edicao_id, data_calendario: p.data_calendario, semestre: p.semestre,
       rodada_fase: p.rodada_fase, mandante_id: p.mandante_id, visitante_id: p.visitante_id,
       gols_mandante: Number(p.gols_m_edit), gols_visitante: Number(p.gols_v_edit), status: "CONFIRMADA",
       excel_mandante_id: p.excel_mandante_id || null, excel_visitante_id: p.excel_visitante_id || null,
-    }));
-    const updatesClassif = novaTabela.map((r) => ({
-      id: r.id, edicao_id: r.edicao_id, clube_id: r.clube_id, grupo: r.grupo,
-      pontos: r.pontos, jogos: r.jogos, vitorias: r.vitorias, empates: r.empates,
-      derrotas: r.derrotas, gols_pro: r.gols_pro, gols_contra: r.gols_contra, posicao_anterior: r.pos_antes,
     }));
 
     const cartasConsumidas = partidasSalvas
@@ -258,11 +310,17 @@ export default function Home() {
 
     await Promise.all([
       supabase.from("partidas").upsert(updatesPartidas),
-      supabase.from("classificacoes").upsert(updatesClassif),
+      classifAtualizadas.length > 0 ? supabase.from("classificacoes").upsert(classifAtualizadas) : Promise.resolve(),
       cartasConsumidas.length > 0
         ? supabase.from("fila_excel_70").update({ consumido: true }).in("id", cartasConsumidas)
         : Promise.resolve(),
     ]);
+
+    setTabelaPrevia(null);
+    setTodasPartidasDataPrevia(null);
+    setProcessando(false);
+    if (dataAtual < 54) setDataAtual(dataAtual + 1);
+    else await carregarCompeticao();
   }
 
   function corPosicao(pos: number, total: number, grupo: string) {
