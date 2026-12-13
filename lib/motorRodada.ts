@@ -168,9 +168,9 @@ export async function gerarCalendarioInicial2000() {
       todasPartidas.push(...gerarConfrontosDatasEspecificas(ids, DATAS_ESTADUAIS.slice(7, 14), 1, edId, "UNICO", true));
     }
   }
-  // 2. AMÉRICA DO SUL: LIBERTADORES (16 GRUPOS) + MERCOSUL (12 DIRETOS + 8 PRELIMINAR)
+  // 2. AMÉRICA DO SUL: LIBERTADORES (2 Campeões + 2 BRA + 2 ARG + 8 Países + 2 Últimos Países Campeões: PAR e CHI)
   const edLib = mapaEdicao.get(comps.find((c) => c.nome === "Copa Libertadores")?.id || 0);
-  const nomesLib = ["Palmeiras", "Flamengo", "Corinthians", "Atlético Mineiro", "Boca Juniors", "River Plate", "Peñarol", "Nacional-URU", "Olimpia", "Cerro Porteño", "Colo-Colo", "Universidad de Chile", "Atlético Nacional", "América de Cali", "Sporting Cristal", "LDU Quito"];
+  const nomesLib = ["Palmeiras", "Flamengo", "Corinthians", "Atlético Mineiro", "Boca Juniors", "River Plate", "Peñarol", "Olimpia", "Colo-Colo", "Atlético Nacional", "Sporting Cristal", "LDU Quito", "Bolívar", "Caracas FC", "Cerro Porteño", "Universidad de Chile"];
   const clsLib = nomesLib.map((n) => clubes.find((c) => c.nome === n)).filter(Boolean) as any[];
   if (edLib && clsLib.length === 16) {
     ["Grupo A", "Grupo B", "Grupo C", "Grupo D"].forEach((g, idx) => {
