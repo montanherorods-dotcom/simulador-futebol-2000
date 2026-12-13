@@ -93,9 +93,11 @@ export async function gerarCalendarioInicial2000() {
   if (edsAntigas && edsAntigas.length > 0) {
     const idsAntigos = edsAntigas.map((e: any) => e.id);
     await supabase.from("partidas").delete().in("edicao_id", idsAntigos);
-    await supabase.from("classificacoes").delete().in("edicao_id", idsAntigos);
+        await supabase.from("classificacoes").delete().in("edicao_id", idsAntigos);
     await supabase.from("edicoes_competicao").delete().in("id", idsAntigos);
   }
+  await supabase.from("fila_excel_70").update({ consumido: false }).eq("ano_simulacao", 2000);
+
 
   const [resComps, resClubes, resRegioes] = await Promise.all([
     supabase.from("competicoes").select("id, nome, bloco, regiao_id, divisao"),
