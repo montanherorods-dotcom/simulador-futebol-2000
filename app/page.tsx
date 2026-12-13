@@ -72,7 +72,7 @@ export default function Home() {
 
       // Se já calculamos a prévia da Data inteira, aproveita os placares e autores já calculados para este campeonato!
       const previaDestaComp = (todasPartidasDataPrevia || []).filter(
-        (p: any) => p.edicao_id === idEd && p.data_calendario === dataAtual
+        (p: any) => p.edicao_id === edicaoId && p.data_calendario === dataAtual
       );
 
       if (previaDestaComp.length > 0) {
