@@ -170,13 +170,39 @@ export async function gerarCalendarioInicial2000() {
       todasPartidas.push(...gerarConfrontosDatasEspecificas(ids, DATAS_ESTADUAIS.slice(7, 14), 1, edId, "UNICO", true));
     }
   }
-  // 2. AMÉRICA DO SUL: LIBERTADORES (2 Campeões + 2 BRA + 2 ARG + 8 Países + 2 Últimos Países Campeões: PAR e CHI)
+  // 2. AMÉRICA DO SUL: LIBERTADORES (SORTEIO REAL COM TRAVA DE NÃO REPETIR PAÍS NO MESMO GRUPO)
+  const embaralhar = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
   const edLib = mapaEdicao.get(comps.find((c) => c.nome === "Copa Libertadores")?.id || 0);
   const nomesLib = ["Palmeiras", "Flamengo", "Corinthians", "Atlético Mineiro", "Boca Juniors", "River Plate", "Peñarol", "Olimpia", "Colo-Colo", "Atlético Nacional", "Sporting Cristal", "LDU Quito", "Bolívar", "Caracas FC", "Cerro Porteño", "Universidad de Chile"];
   const clsLib = nomesLib.map((n) => clubes.find((c) => c.nome === n)).filter(Boolean) as any[];
   if (edLib && clsLib.length === 16) {
+    // Pote 1: 4 Brasileiros (1 em cada grupo) | Potes 2..4 sorteados sem repetir país no mesmo grupo
+    const poteBra = embaralhar(clsLib.slice(0, 4));
+    const poteArgPar = embaralhar([clsLib[4], clsLib[5], clsLib[7], clsLib[14]]); // Boca, River, Olimpia, Cerro
+    const poteChiUruCol = embaralhar([clsLib[8], clsLib[15], clsLib[6], clsLib[9]]); // Colo-Colo, La U, Peñarol, Atl. Nacional
+    const poteResto = embaralhar([clsLib[10], clsLib[11], clsLib[12], clsLib[13]]); // Cristal, LDU, Bolívar, Caracas
+
+    const gruposSorteados: any[][] = [[], [], [], []];
+    for (let i = 0; i < 4; i++) gruposSorteados[i].push(poteBra[i]);
+
+    const distribuirSemMesmoPais = (pote: any[]) => {
+      for (let tentativa = 0; tentativa < 50; tentativa++) {
+        const emb = embaralhar(pote);
+        const ok = emb.every((cl, idx) => !gruposSorteados[idx].some((gCl) => gCl.regiao_id === cl.regiao_id));
+        if (ok) {
+          emb.forEach((cl, idx) => gruposSorteados[idx].push(cl));
+          return;
+        }
+      }
+      pote.forEach((cl, idx) => gruposSorteados[idx].push(cl));
+    };
+
+    distribuirSemMesmoPais(poteArgPar);
+    distribuirSemMesmoPais(poteChiUruCol);
+    distribuirSemMesmoPais(poteResto);
+
     ["Grupo A", "Grupo B", "Grupo C", "Grupo D"].forEach((g, idx) => {
-      const ids = [clsLib[idx].id, clsLib[idx + 4].id, clsLib[idx + 8].id, clsLib[idx + 12].id];
+      const ids = gruposSorteados[idx].map((c) => c.id);
       ids.forEach((id, p) => todasClassif.push({ edicao_id: edLib, clube_id: id, grupo: g, posicao_anterior: p + 1 }));
       const turno = [[[ids[0], ids[1]], [ids[2], ids[3]]], [[ids[3], ids[0]], [ids[1], ids[2]]], [[ids[0], ids[2]], [ids[3], ids[1]]]];
       [...turno, ...turno.map((j) => j.map(([m, v]) => [v, m]))].forEach((jogos, rIdx) => {
